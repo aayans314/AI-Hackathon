@@ -1,7 +1,7 @@
 """Shared settings for Sajag. Edit station coordinates here."""
 import os
 
-BUILD = "2026-10-31 05:08"  # shown by doctor.py and the dashboard so you can tell which version is running
+BUILD = "2026-10-31 06:27"  # shown by doctor.py and the dashboard so you can tell which version is running
 ROOT = os.path.dirname(os.path.abspath(__file__))
 
 
@@ -68,6 +68,22 @@ TASKS = {
     "ping": {"model": "claude-haiku-5-5", "effort": "low", "thinking": "disabled"},
 }
 CLAUDE_BUDGET_USD = 1.00   # hard cap on total spend recorded by this project; change it here
+# Rivers shown in the app. Only active ones have data; the rest are greyed out.
+RIVERS = [
+    {"id": "bhotekoshi_trishuli", "name": "Bhotekoshi–Trishuli", "ne": "भोटेकोशी–त्रिशूली", "active": True,
+     "station": "trishuli_betrawati"},
+    {"id": "bagmati", "name": "Bagmati", "ne": "बागमती", "active": False},
+    {"id": "narayani", "name": "Narayani", "ne": "नारायणी", "active": False},
+    {"id": "koshi", "name": "Koshi", "ne": "कोशी", "active": False},
+    {"id": "karnali", "name": "Karnali", "ne": "कर्णाली", "active": False},
+]
+
+# Flood simulation (demo). Clock starts 08:30; 1 simulated minute = this many real seconds.
+SIM_SECONDS_PER_MINUTE = float(os.environ.get("SAJAG_SIM_SPEED", "2.0"))
+
+# Official login for the demo (not real security). Change it in .env: SAJAG_ADMIN_PASSCODE=...
+ADMIN_PASSCODE = os.environ.get("SAJAG_ADMIN_PASSCODE", "sajag")
+
 USAGE_FILE = os.environ.get("SAJAG_USAGE") or os.path.join(ROOT, "data", "claude_usage.json")
 
 

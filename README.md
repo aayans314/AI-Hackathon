@@ -26,7 +26,6 @@ Sources and their reliability: [docs/SOURCES.md](docs/SOURCES.md).
 | Predict | When will a surge reach each town? | Replays the observed 26 Aug 2026 travel times; silent-gauge alarm | Evacuation call |
 | Respond | Who needs what, where? | Claude reads English / Nepali / romanized posts, merges duplicates, flags rumors | Dispatch order |
 | Alerts | What do we tell people? | Claude drafts English + Nepali; every number checked against source data | Approve, edit or reject (logged) |
-| Rebuild | Where is it safe to live again? | Vision only (not built) | The family, with a geologist |
 
 ## Quick start (Windows PowerShell; Mac/Linux the same with `export`)
 
@@ -34,9 +33,32 @@ Sources and their reliability: [docs/SOURCES.md](docs/SOURCES.md).
     python tests/run_all.py                    # offline, ends with ALL TESTS PASSED
     python doctor.py                           # what's ready, what to run next
     Set-Content -Path .env -Value 'ANTHROPIC_API_KEY=sk-ant-...' -Encoding ascii   # once; .env is gitignored
-                                               # (or per window: $env:ANTHROPIC_API_KEY="sk-ant-...")
     python doctor.py --claude                  # one tiny real call proves the key works
     python server.py                           # the web app: opens http://localhost:8600
+
+## The web app
+
+- **Landing page:** "I live along the river" (resident, pick your town) or "I'm an official" (name + passcode;
+  the passcode is printed in the server window, default `sajag`, change it with `SAJAG_ADMIN_PASSCODE` in `.env`).
+- **Officials:** Rivers (status, river gauge, flood arrival times, map), Satellite (checked glacial-lake
+  images), Social media (posts coming in and what Claude found), Alerts (draft, approve and send, decisions).
+- **Residents:** no warning, or a countdown for their town, the official message (Nepali first), what to do,
+  and a map with the flood moving down the river. Residents see an alert only after an official approves it.
+- Open the resident view in a second window with `http://localhost:8600/?as=resident`.
+
+## Flood simulation (for the demo)
+
+Start it from the official view (Start flood) or the terminal:
+
+    python simulate.py start              # 1 simulated minute = 2 real seconds; --speed 1 (faster) or 4 (slower)
+    python simulate.py start --claude     # Claude reads the posts live (otherwise saved answers)
+    python simulate.py watch / status / reset
+
+What happens on the simulated clock (starts 08:30): 08:40 the Rasuwagadhi gauge jumps (surge detected) and
+arrival times are worked out for every town; 08:41 the gauge goes silent; from 08:46 social media posts arrive
+in four waves and Claude reads each wave; the official writes the alert and clicks Approve and send; the
+resident screens turn red with a countdown. Towns are reached at the speeds of the real 26 Aug 2026 flood.
+The 15 posts are made up (`data/sim_posts_SYNTHETIC.json`).
 
 ## Run each part
 
@@ -94,8 +116,10 @@ Every script writes to `outputs/`. Tests write to a temp folder instead (`SAJAG_
 
 ## Safeguards
 
-- Nothing is ever sent automatically. Alerts need a named person to approve; every decision is logged
-  with the AI draft, the final text and the facts the AI was given (`outputs/alert_log.jsonl`).
+- Nothing is ever sent automatically. Alerts need a logged-in official to approve; every decision is logged
+  with the AI draft, the final text and the facts the AI was given (`outputs/alert_log.jsonl`). In this demo,
+  "sent" means shown in the resident view (no SMS).
+- Alerts are built from river sensors and arrival times only; social media posts never go into an alert.
 - Number check: any number or time in an alert that is not in the source data is flagged (Nepali digits too).
 - Nepali check: Hindi-style spellings (बाढ़, कोसी, nukta letters, wrong negative forms) are flagged;
   Claude gets the Nepali place names and style rules. A Nepali speaker still reads every word.
@@ -128,7 +152,9 @@ More: [docs/RESPONSIBLE_AI.md](docs/RESPONSIBLE_AI.md).
     claude_client.py   the only door to Claude: model/effort per job, spending cap, cost ledger
     social_parser.py   Claude triage: extract, validate, dedupe, rank, rumor queue, offer matching
     draft_alert.py     Claude alert drafting (EN + NE), number check, approve / edit / reject log
-    server.py          web app server (standard library) + JSON API over all of the above
+    server.py          web app (standard library): resident + official views, JSON API, approve-and-send
+    sim.py             flood simulation engine (fast clock, gauge, post waves, flood front)
+    simulate.py        start / watch / status / reset the simulation from the terminal
     web/               the frontend: index.html, app.js, style.css (no build step, works offline)
     doctor.py          setup check + one-call API check
     tests/             offline tests (python tests/run_all.py)

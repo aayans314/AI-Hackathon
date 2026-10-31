@@ -12,20 +12,22 @@ import sys
 
 from config import BUILD, CLAUDE_MODEL, OUT_DIR, ROOT, STATIONS
 
-PROJECT_FILES = ["server.py", "web/index.html", "web/app.js", "web/style.css", "config.py", "doctor.py", "draft_alert.py", "features.py", "fetch_data.py",
+PROJECT_FILES = ["server.py", "sim.py", "simulate.py", "web/index.html", "web/app.js", "web/style.css", "config.py", "doctor.py", "draft_alert.py", "features.py", "fetch_data.py",
                  "ndwi_lakes.py", "predict_now.py", "social_parser.py", "surge_eta.py", "train_forecast.py",
                  "requirements.txt", "README.md", "JOURNAL.md", ".gitignore",
                  "docs/ARCHITECTURE.md", "docs/DEMO_SCRIPT.md", "docs/RESPONSIBLE_AI.md", "docs/SOURCES.md",
                  "data/sample_posts_SYNTHETIC.json", "data/mock_responses_SYNTHETIC.json",
+                 "data/sim_posts_SYNTHETIC.json", "data/sim_mock_SYNTHETIC.json",
                  "tests/_testenv.py", "tests/run_all.py", "tests/make_synthetic_series.py", "tests/test_offline.py",
                  "tests/test_parser.py", "tests/test_ndwi.py", "tests/test_surge.py", "tests/test_alert.py",
-                 "tests/test_server.py", "tests/test_doctor.py",
+                 "tests/test_server.py", "tests/test_sim.py", "tests/test_doctor.py",
                  "claude_client.py", "tests/test_claude_client.py", "tests/test_keys.py"]
 
 # Text each file must contain. Catches a file pasted into the wrong place (e.g. doctor.py saved as app.py).
 # Stored in two halves and joined at runtime, so this file never contains another file's signature.
-_SIG = {"server.py": ("def make", "_server("), "web/app.js": ("function render", "Predict()"),
-        "web/index.html": ('<nav class="ta', 'bs"'), "web/style.css": (".band", "-row"), "config.py": ("BUILD", " = "), "doctor.py": ("def check", "_project"),
+_SIG = {"server.py": ("def make", "_server("), "sim.py": ("class S", "im:"), "simulate.py": ("def find", "_server("),
+        "tests/test_sim.py": ("SIM TESTS", " PASSED"), "web/app.js": ("function renderAdmin", "Shell()"),
+        "web/index.html": ('<div id="a', 'pp"></div>'), "web/style.css": (".band", "-row"), "config.py": ("BUILD", " = "), "doctor.py": ("def check", "_project"),
         "draft_alert.py": ("def nepali", "_warnings"), "features.py": ("def build", "_features"),
         "fetch_data.py": ("def fetch", "_discharge"), "ndwi_lakes.py": ("def lake", "_mask"),
         "predict_now.py": ("def ass", "ess("), "social_parser.py": ("def build", "_queues"),
@@ -124,10 +126,16 @@ def claude_ping():
     """One tiny real call. Returns (ok, message)."""
     if not os.environ.get("ANTHROPIC_API_KEY"):
         import claude_client
+        if os.environ.get("SAJAG_NO_DOTENV"):   # tests: .env is skipped on purpose (no real calls, no cost)
+            return False, "No API key in test mode (.env is skipped on purpose)."
         env_file = os.path.join(ROOT, ".env")
         if os.path.exists(env_file):
-            return False, (".env exists but has no ANTHROPIC_API_KEY line. It must be exactly: "
-                           "ANTHROPIC_API_KEY=sk-ant-...  (no spaces, no quotes needed)")
+            raw = open(env_file, "rb").read()
+            text = raw.decode("utf-16") if raw[:2] in (b"\xff\xfe", b"\xfe\xff") else raw.decode("utf-8-sig", "replace")
+            if "ANTHROPIC_API_KEY" not in text:
+                return False, (".env exists but has no ANTHROPIC_API_KEY line. It must be exactly: "
+                               "ANTHROPIC_API_KEY=sk-ant-...  (no spaces, no quotes needed)")
+            return False, ".env has an ANTHROPIC_API_KEY line but its value is empty. Paste the key after the = sign."
         return False, claude_client.NO_KEY
     try:
         import anthropic

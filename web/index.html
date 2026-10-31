@@ -8,25 +8,7 @@
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
-  <header class="top">
-    <div class="brand">Sajag<small>सजग</small></div>
-    <nav class="tabs" role="tablist">
-      <button role="tab" data-view="predict" aria-selected="true">Predict<span>पूर्वानुमान</span></button>
-      <button role="tab" data-view="respond" aria-selected="false">Respond<span>उद्धार</span></button>
-      <button role="tab" data-view="alerts" aria-selected="false">Alerts<span>सूचना</span></button>
-      <button role="tab" data-view="rebuild" aria-selected="false">Rebuild<span>पुनर्निर्माण</span></button>
-    </nav>
-    <div class="who">
-      <input id="name" placeholder="Your name" aria-label="Your name" autocomplete="name">
-      <div class="meta" id="meta"></div>
-    </div>
-  </header>
-  <main>
-    <section class="view" id="predict"></section>
-    <section class="view" id="respond" hidden></section>
-    <section class="view" id="alerts" hidden></section>
-    <section class="view" id="rebuild" hidden></section>
-  </main>
+  <div id="app"></div>
   <script src="/app.js"></script>
 </body>
 </html>

@@ -27,6 +27,7 @@ ROOT = os.path.dirname(os.path.abspath(__file__))
 BAND_RE = re.compile(r"B0?(3|8)(?!\d)", re.I)
 DATE_RE = re.compile(r"(\d{4})-(\d{2})-(\d{2})")
 YEAR_RE = re.compile(r"(?<!\d)(19|20)(\d{2})(?!\d)")
+TRUE_RE = re.compile(r"true.?colou?r", re.I)
 SENS_NIR = (0.13, 0.15, 0.18)  # NIR cut-offs near the default, for a sensitivity range
 
 
@@ -47,6 +48,51 @@ def read_band(path):
     if arr.ndim == 3:  # single band saved with a channel axis
         arr = arr[..., 0] if arr.shape[-1] <= 4 else arr[0]
     return arr, tags
+
+
+def read_rgb(path):
+    """True-colour TIFF -> HxWx3 floats in 0..1 (contrast-stretched), or None."""
+    try:
+        import tifffile
+        arr = tifffile.imread(path)
+    except Exception:
+        try:
+            from PIL import Image
+            arr = np.array(Image.open(path))
+        except Exception:
+            return None
+    arr = np.asarray(arr, dtype=np.float64)
+    if arr.ndim == 3 and arr.shape[0] in (3, 4) and arr.shape[-1] not in (3, 4):
+        arr = np.moveaxis(arr, 0, -1)
+    if arr.ndim != 3 or arr.shape[-1] < 3:
+        return None
+    rgb = arr[..., :3]
+    fin = rgb[np.isfinite(rgb)]
+    if not fin.size:
+        return None
+    lo, hi = np.percentile(fin, 1), np.percentile(fin, 99)
+    if hi <= lo:
+        return np.zeros_like(rgb)
+    return np.clip((np.nan_to_num(rgb, nan=lo) - lo) / (hi - lo), 0, 1)
+
+
+def save_scene_picture(path, mask, ndwi, rgb=None):
+    """One picture per year: true colour (or water index) with the detected lake outline in yellow."""
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    use_rgb = rgb is not None and rgb.shape[:2] == mask.shape
+    h, w = mask.shape
+    fig = plt.figure(figsize=(8, 8 * h / max(w, 1)))
+    ax = fig.add_axes([0, 0, 1, 1])
+    if use_rgb:
+        ax.imshow(rgb)
+    else:
+        ax.imshow(ndwi, cmap="RdBu", vmin=-1, vmax=1)
+    if mask.any():
+        ax.contour(mask, levels=[0.5], colors="#ffd400", linewidths=2)
+    ax.axis("off")
+    fig.savefig(path, dpi=120)
+    plt.close(fig)
+    return "true colour" if use_rgb else "water index"
 
 
 def pixel_size_m(tags, shape, fallback):
@@ -77,7 +123,13 @@ def find_scenes(folder):
             continue
         b = BAND_RE.search(f)
         if not b:
-            other += 1  # e.g. True_color.tiff: fine for the video, not used here
+            other += 1  # e.g. True_color.tiff: used only for the picture
+            if TRUE_RE.search(f):
+                d0 = DATE_RE.search(f)
+                y0 = YEAR_RE.search(f)
+                k0 = f"{d0.group(1)}-{d0.group(2)}-{d0.group(3)}" if d0 else (f"{y0.group(1)}{y0.group(2)}" if y0 else None)
+                if k0:
+                    scenes[k0]["tc"] = os.path.join(folder, f)
             continue
         d = DATE_RE.search(f)
         key = f"{d.group(1)}-{d.group(2)}-{d.group(3)}" if d else None
@@ -89,7 +141,7 @@ def find_scenes(folder):
         else:
             print(f"  skip {f} (no date or year in the name)")
     if other:
-        print(f"  ({other} non-band TIFFs ignored, e.g. True_color)")
+        print(f"  ({other} non-band TIFFs: true-colour ones are used for the pictures)")
     return {k: v for k, v in sorted(scenes.items()) if "3" in v and "8" in v}
 
 
@@ -127,7 +179,7 @@ def decimal_year(key):
     return int(key[:4]) + ((int(key[5:7]) - 0.5) / 12 if len(key) >= 7 else 0.5)
 
 
-def analyse_lake(name, folder, threshold, fallback_px, nir_max=0.15):
+def analyse_lake(name, folder, threshold, fallback_px, nir_max=0.15, img_dir=None):
     scenes = find_scenes(folder)
     rows, panels = [], []
     for key, paths in scenes.items():
@@ -155,6 +207,11 @@ def analyse_lake(name, folder, threshold, fallback_px, nir_max=0.15):
                      "area_range_km2": [round(min(rng), 4), round(max(rng), 4)],
                      "lake_ndwi_median": round(float(np.median(ndwi[mask])), 3) if mask.any() else None,
                      "lake_nir_median": round(float(np.median(n[mask])), 3) if mask.any() else None})
+        if img_dir:
+            rgb = read_rgb(paths["tc"]) if paths.get("tc") else None
+            kind = save_scene_picture(os.path.join(img_dir, f"{name}_{key}.png"), mask, ndwi, rgb)
+            rows[-1]["image"] = f"lakes/{name}_{key}.png"
+            rows[-1]["image_kind"] = kind
         panels.append((key, ndwi, mask, area, rows[-1]))
         r = rows[-1]
         print(f"  {name} {key}: {area:.3f} km2 [range {min(rng):.2f}-{max(rng):.2f}] "
@@ -290,7 +347,8 @@ def main():
         if not os.path.isdir(folder):
             continue
         print(f"[{name}]")
-        rows, panels = analyse_lake(name, folder, a.threshold, a.pixel_m, a.nir_max)
+        rows, panels = analyse_lake(name, folder, a.threshold, a.pixel_m, a.nir_max,
+                                    img_dir=os.path.join(out_dir, "lakes"))
         if not rows:
             print("  no complete B03+B08 pairs found")
             continue

@@ -14,7 +14,8 @@ assert "Packages:" in r.stdout and "Next steps:" in r.stdout and "No API key" in
 print("doctor runs OK")
 
 import shutil, tempfile                                     # doctor.py pasted into app.py (happened for real)
-cp = os.path.join(tempfile.mkdtemp(), "proj"); shutil.copytree(root, cp, ignore=shutil.ignore_patterns("outputs", "__pycache__"))
+cp = os.path.join(tempfile.mkdtemp(), "proj")   # skip big/private files: TIFFs, outputs, .env, git
+shutil.copytree(root, cp, ignore=shutil.ignore_patterns("outputs", "__pycache__", ".git", ".env", "lakes", "*.tif", "*.tiff"))
 shutil.copy(os.path.join(cp, "doctor.py"), os.path.join(cp, "server.py"))
 open(os.path.join(cp, "app.py"), "w").write("old streamlit app")
 r2 = subprocess.run([sys.executable, os.path.join(cp, "doctor.py")], cwd=cp, env=env, capture_output=True, text=True, encoding="utf-8")

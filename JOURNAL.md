@@ -212,12 +212,40 @@
   updated; flags leftover app.py / tests/test_app.py. docs/ added to .gitignore. requirements: no streamlit.
 - Laptop config.py was old (ImportError write_json): fixed by the full zip.
 
+## ~06:10 — Two roles + flood simulation + frontend revamp
+- Feedback: dashboard mixed admin and public needs; too many words; Rebuild weak; lake review UI confusing.
+- Landing with two roles. Officials (name + passcode): Rivers, Satellite, Social media, Alerts; cost/build shown.
+  Residents: no login; nothing shown until an official approves; then countdown, message, what to do, map.
+- sim.py: 08:30 clock, 08:40 surge at Rasuwagadhi, gauge silent, 15 posts in 4 waves read by Claude (or saved
+  answers), flood front + town status from real 26 Aug speeds. simulate.py: start/watch/status/reset.
+- Approve and send publishes to residents (in-app only). Draft disclaimer removed from message text (UI labels drafts).
+- Satellite: one picture per year (true colour + yellow edge when the True_color TIFF exists); accepted years big.
+- Removed: Rebuild, lake Keep/Drop UI (CLI only), silent-gauge line outside a flood, tutorial sentences,
+  green "all good" alert tags. Social media tab says simulated and where real posts would come from.
+- Rendered and clicked through in headless Chromium (official + resident windows): no console errors.
+  Fixed from screenshots: clipped map labels, tile seams, toasts overlapping, colours, feed order, etc.
+- Tests: test_server (whole demo), test_sim (incl. Claude failing mid-run). All pass, cp1252 + UTF-8.
+
+## Handover (if another agent continues)
+- Run: `python server.py`; official passcode printed in the server window. `python tests/run_all.py` must pass.
+- Layout: README "Layout". Design notes: docs/ARCHITECTURE.md. Facts and sources: docs/SOURCES.md.
+- Conventions: every output via config.OUT_DIR (tests use temp dirs); JSON via config.write_json (atomic);
+  every Claude call via claude_client.create (cap + ledger); every UI string escaped; officials-only data
+  never in /api/public/state; doctor.py signatures must stay unique (it checks).
+
+## Not built yet (say in the video as next steps)
+- Real feeds: DHM gauge API, social media APIs (Meta, X, TikTok), SMS/voice gateway, Nepali voice alerts.
+- More rivers (Bagmati, Narayani, Koshi, Karnali): needs probing station points + training per river.
+- Detect a river blockage from Sentinel-1 radar (sees through cloud) and share data across the border.
+- Retrain the forecast on DHM gauge readings instead of GloFAS simulated flow.
+- Real authentication (accounts, HTTPS), audit export, multi-official approval.
+- Rebuild: landslide-scar mapping to show where it's safe to rebuild.
+
 ## NEXT (you)
 1. API key -> `python doctor.py --claude`.
-2. `python social_parser.py --input data/sample_posts_SYNTHETIC.json --save-cache` (live, saves answers).
-3. `python draft_alert.py --source surge` (live) -> judge the Nepali.
-4. Review Imja outlines (dashboard Tab 1 or --accept/--reject), update README results line.
-5. `python server.py`, click every tab, screenshot anything off.
+2. Review Imja outlines in the terminal (accept 2023-10-09, 2026-10-03; reject the others) -> pictures regenerate.
+3. `python server.py`, log in, Start flood, open /?as=resident in a second window, Approve and send.
+4. Record per docs/DEMO_SCRIPT.md.
 6. Record per docs/DEMO_SCRIPT.md; upload by 09:30.
 
 ## Open risks

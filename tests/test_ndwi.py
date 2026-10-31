@@ -45,8 +45,8 @@ for year, r in (("2018", 30), ("2024", 31)):
         Image.fromarray(arr, mode="F").save(os.path.join(lakes, "tsho_rolpa", f"tsho_rolpa_{year}_{band}.tif"),
                                              compression="tiff_lzw", tiffinfo=ifd)
 open(os.path.join(lakes, "imja", "notes.txt"), "w").write("ignore me")
-tifffile.imwrite(os.path.join(lakes, "imja", "2017-10-14-00_00_2017-10-14-23_59_Sentinel-2_L2A_True_color.tiff"),
-                 np.zeros((H, W, 3), np.uint8))
+tc = np.zeros((H, W, 3), np.float32); tc[..., 0] = 0.3; tc[..., 2] = np.linspace(0, 1, W)[None, :]   # varied colours
+tifffile.imwrite(os.path.join(lakes, "imja", "2017-10-14-00_00_2017-10-14-23_59_Sentinel-2_L2A_True_color.tiff"), tc)
 # Lake D: fresh snow touching the lake (snow NDWI > 0 but bright NIR) + one leaky "jump" scene
 os.makedirs(os.path.join(lakes, "snowlake"))
 lake_px = {}
@@ -72,7 +72,7 @@ for date, (gv, nv) in (("2019-09-01", (0.0, 0.0)), ("2021-09-01", (0.6, 0.62))):
 r = subprocess.run([sys.executable, os.path.join(root, "ndwi_lakes.py"), "--root", lakes],
                    cwd=root, capture_output=True, text=True, encoding="utf-8", errors="replace")
 print(r.stdout[-2200:]); assert r.returncode == 0, r.stderr
-assert "EMPTY image" in r.stdout and "no water" in r.stdout and "non-band TIFFs ignored" in r.stdout
+assert "EMPTY image" in r.stdout and "no water" in r.stdout and "non-band TIFFs" in r.stdout
 s = json.load(open(os.path.join(_testenv.OUT, "lakes_summary.json")))
 for row in s["scenes"]:
     if row["lake"] == "imja":
@@ -120,4 +120,10 @@ assert g2["scenes_used"] == ["2021-10-04", "2023-10-09"] and g2["human_reviewed"
 rv = json.load(open(os.path.join(lakes, "snowlake", "review.json"), encoding="utf-8"))
 assert rv["2019-10-05"]["decision"] == "reject" and rv["2021-10-04"]["by"] == "tester"
 print("human review OK")
+s3 = json.load(open(os.path.join(_testenv.OUT, "lakes_summary.json")))
+im = {r["date"]: r for r in s3["scenes"] if r["lake"] == "imja"}
+assert im["2017-10-14"]["image_kind"] == "true colour" and im["2021-10-12"]["image_kind"] == "water index", im["2017-10-14"]
+for r in im.values():
+    assert os.path.exists(os.path.join(_testenv.OUT, r["image"])), r["image"]
+print("one picture per year (true colour when available) OK")
 shutil.rmtree(tmp); print("NDWI TESTS PASSED")

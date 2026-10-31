@@ -1,356 +1,530 @@
 "use strict";
-const S = { data: null, triage: null, alert: null, sel: {}, useClaude: false, postsMode: "sample", source: "surge",
-            station: null, editing: false };
+/* Sajag frontend: landing, official view, resident view. Vanilla JS, no external requests. */
 const $ = (q, el = document) => el.querySelector(q);
 const $$ = (q, el = document) => [...el.querySelectorAll(q)];
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
-const fmtMin = (m) => { m = Math.round(m); const h = Math.floor(m / 60), r = m % 60; return h ? `${h} h ${String(r).padStart(2, "0")} min` : `${r} min`; };
+const fmtMin = (m) => { m = Math.max(0, Math.round(m)); const h = Math.floor(m / 60), r = m % 60; return h ? `${h} h ${String(r).padStart(2, "0")} min` : `${r} min`; };
+const NE = { "Rasuwagadhi (border)": "रसुवागढी", Timure: "टिमुरे", Syaphrubesi: "स्याफ्रुबेसी", Betrawati: "बेत्रावती",
+  "Trishuli Bazar": "त्रिशूली बजार", Galchhi: "गल्छी", Malekhu: "मलेखु", Muglin: "मुग्लिन", Devghat: "देवघाट" };
 const NEED = { rescue: "Rescue", medical: "Medicine", food_water: "Food and water", shelter: "Shelter",
-               infrastructure: "Road or bridge", hazard_warning: "Warning", other: "Other" };
-const nice = (name) => String(name || "").replace(" @ ", " at ");
+  infrastructure: "Road or bridge", hazard_warning: "Danger reported", other: "Other" };
 const SEV = { evacuate: ["Evacuate", "bad"], warning: ["Warning", "warn"], watch: ["Watch", "warn"], advisory: ["Advisory", ""] };
+const LAKE_NAMES = { imja: ["Imja Tsho", "Everest region"], tsho_rolpa: ["Tsho Rolpa", "Rolwaling valley"] };
+const ICON = {
+  home: `<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg>`,
+  shield: `<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/><path d="M9 12l2 2 4-4"/></svg>`,
+  info: `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.5"/></svg>`,
+};
 
-async function api(path, body) {
-  const r = await fetch(path, body === undefined ? {} : {
-    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
-  let j = {};
-  try { j = await r.json(); } catch (e) { /* not JSON */ }
-  if (!r.ok) throw new Error(j.error || `Request failed (${r.status})`);
-  return j;
+const S = {
+  role: localStorage.getItem("sajag-role"), token: localStorage.getItem("sajag-token"),
+  name: localStorage.getItem("sajag-name") || "", area: localStorage.getItem("sajag-area") || "Betrawati",
+  tab: "rivers", admin: null, pub: null, alert: null, editing: false,
+  simSpeed: "2", useClaude: true, alertSource: "surge", station: null, timer: null,
+};
+const cache = {};
+function put(id, html) {
+  const el = document.getElementById(id);
+  if (!el || cache[id] === html) return;
+  cache[id] = html;
+  el.innerHTML = html;
 }
 function toast(msg, err = false) {
+  $$(".toast").forEach((x) => x.remove());
   const t = document.createElement("div");
   t.className = "toast" + (err ? " err" : "");
   t.textContent = msg;
   document.body.appendChild(t);
   setTimeout(() => t.remove(), err ? 5000 : 2600);
 }
-const who = () => $("#name").value.trim();
-function needName() {
-  if (who()) return true;
-  toast("Add your name first.", true);
-  $("#name").focus();
-  return false;
+async function api(path, body) {
+  const opt = { headers: { "Content-Type": "application/json" } };
+  if (S.token) opt.headers["X-Sajag-Token"] = S.token;
+  if (body !== undefined) { opt.method = "POST"; opt.body = JSON.stringify(body); }
+  const r = await fetch(path, opt);
+  let j = {};
+  try { j = await r.json(); } catch (e) { /* not JSON */ }
+  if (r.status === 401 && path !== "/api/login") { logout(); throw new Error(j.error || "Please log in again."); }
+  if (!r.ok) throw new Error(j.error || `Request failed (${r.status})`);
+  return j;
 }
-function debounce(fn, ms) { let t; return (...a) => { clearTimeout(t); t = setTimeout(() => fn(...a), ms); }; }
 async function busy(btn, label, work) {
-  const old = btn.textContent;
-  btn.disabled = true; btn.textContent = label;
-  try { return await work(); } catch (e) { toast(e.message, true); } finally { btn.disabled = false; btn.textContent = old; }
+  const old = btn ? btn.textContent : "";
+  if (btn) { btn.disabled = true; btn.textContent = label; }
+  try { return await work(); } catch (e) { toast(e.message, true); } finally { if (btn) { btn.disabled = false; btn.textContent = old; } }
+}
+function setRole(role, token, name) {
+  S.role = role; S.token = token || null; S.name = name || "";
+  role ? localStorage.setItem("sajag-role", role) : localStorage.removeItem("sajag-role");
+  token ? localStorage.setItem("sajag-token", token) : localStorage.removeItem("sajag-token");
+  localStorage.setItem("sajag-name", S.name);
+}
+function logout() {
+  if (S.token) fetch("/api/logout", { method: "POST", headers: { "X-Sajag-Token": S.token } }).catch(() => {});
+  setRole(null);
+  S.admin = S.pub = S.alert = null;
+  route();
 }
 
-/* ---------- tabs and top bar ---------- */
-function showView(v) {
-  $$(".tabs button").forEach((b) => b.setAttribute("aria-selected", String(b.dataset.view === v)));
-  $$(".view").forEach((s) => (s.hidden = s.id !== v));
-  history.replaceState(null, "", "#" + v);
+/* ---------- shared pieces ---------- */
+function riverChips(rivers, current) {
+  return `<div class="rivers">${rivers.map((r) => `<button class="rchip ${r.id === current ? "on" : ""}" data-act="river" data-id="${esc(r.id)}"
+      ${r.active ? "" : "disabled title='No data yet'"}>${esc(r.name)}<span>${esc(r.ne)}</span></button>`).join("")}</div>`;
 }
-function renderMeta() {
-  const d = S.data;
-  $("#meta").innerHTML = `Claude $${d.spend.toFixed(3)} of $${d.cap.toFixed(2)}<br>build ${esc(d.build.slice(11))}`;
+function lineChart(points, key, ref, opt = {}) {
+  if (!points.length) return "";
+  const W = 1000, H = 140, P = 6, vals = points.map((p) => p[key]);
+  const max = Math.max(ref * 1.15, ...vals), min = opt.min ?? 0;
+  const n = opt.slots || points.length;
+  const x = (i) => P + ((W - 2 * P) * i) / Math.max(n - 1, 1);
+  const y = (v) => H - P - ((H - 2 * P) * (v - min)) / Math.max(max - min, 1e-9);
+  const line = points.map((p, i) => `${i ? "L" : "M"}${x(i).toFixed(1)},${y(p[key]).toFixed(1)}`).join("");
+  const area = `${line}L${x(points.length - 1).toFixed(1)},${H - P}L${x(0).toFixed(1)},${H - P}Z`;
+  const ry = y(ref).toFixed(1);
+  const gap = opt.slots && points.length < opt.slots
+    ? `<rect x="${x(points.length - 1).toFixed(1)}" y="0" width="${(W - x(points.length - 1)).toFixed(1)}" height="${H}" fill="rgba(255,255,255,.10)"/>` : "";
+  return `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="${esc(opt.label || "chart")}">
+    ${gap}<path d="${area}" fill="rgba(255,255,255,.16)"/>
+    <path d="${line}" fill="none" stroke="#fff" stroke-width="2.5" vector-effect="non-scaling-stroke"/>
+    <line x1="0" x2="${W}" y1="${ry}" y2="${ry}" stroke="#fff" stroke-width="1.5" stroke-dasharray="7 6" opacity=".85" vector-effect="non-scaling-stroke"/></svg>`;
 }
-
-/* ---------- PREDICT ---------- */
-function riverChart(hist, danger) {
-  if (!hist.length) return "";
-  const W = 1000, H = 150, P = 6, qs = hist.map((p) => p.q);
-  const max = Math.max(danger * 1.1, ...qs);
-  const x = (i) => P + ((W - 2 * P) * i) / Math.max(hist.length - 1, 1);
-  const y = (v) => H - P - ((H - 2 * P) * v) / max;
-  const line = hist.map((p, i) => `${i ? "L" : "M"}${x(i).toFixed(1)},${y(p.q).toFixed(1)}`).join("");
-  const area = `${line}L${x(hist.length - 1).toFixed(1)},${H - P}L${x(0).toFixed(1)},${H - P}Z`;
-  const dy = y(danger).toFixed(1);
-  return `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="River flow for the last ${hist.length} days and the danger level">
-      <path d="${area}" fill="rgba(255,255,255,.16)"/>
-      <path d="${line}" fill="none" stroke="#fff" stroke-width="2.5" vector-effect="non-scaling-stroke"/>
-      <line x1="0" x2="${W}" y1="${dy}" y2="${dy}" stroke="#fff" stroke-width="1.5" stroke-dasharray="7 6" opacity=".85" vector-effect="non-scaling-stroke"/>
-    </svg>
-    <div class="row note" style="justify-content:space-between"><span>${esc(hist[0].d)}</span>
-      <span>dashed: danger level</span><span>${esc(hist[hist.length - 1].d)}</span></div>`;
-}
-
-function bandHTML(f) {
-  if (!f) return `<div class="empty">No river forecast yet. Run <code>python train_forecast.py --station trishuli_betrawati</code></div>`;
-  const p = f.prediction;
-  if (!p) return `<div class="empty">No prediction yet. <button class="btn ghost" id="refresh">Check the river</button></div>`;
-  const cls = { NORMAL: "", WARN: "watch", ABOVE_DANGER_NOW: "danger" }[p.status] ?? "";
-  const word = { NORMAL: "Normal", WARN: "Flood watch", ABOVE_DANGER_NOW: "Above danger level" }[p.status] ?? p.status;
-  const chance = p.probability == null ? "n/a" : `${Math.round(p.probability * 100)}%`;
-  const s = f.skill || {}, m = s.model || {}, pr = s.persistence || {};
-  const skill = m.total ? `Tested ${esc(f.test_period)}: warned before ${m.warned} of ${m.total} danger crossings. ` +
-    `A simple "river already high" rule: ${pr.warned} of ${pr.total}. False alarms: ${Math.round(s.model_false_alarms)} vs ` +
-    `${Math.round(s.persistence_false_alarms)} days a year.` : "";
-  return `<div class="band ${cls}">
-      <div class="band-row">
-        <div><div class="status">${esc(word)}</div><div class="where">${esc(nice(f.name))}, ${esc(p.date)}</div></div>
-        <div class="stats">
-          <div class="stat"><b>${chance}</b><span>chance of flood, 3 days</span></div>
-          <div class="stat"><b>${Math.round(p.discharge_m3s)}</b><span>m³/s now</span></div>
-          <div class="stat"><b>${Math.round(p.danger_level_m3s)}</b><span>m³/s danger level</span></div>
-        </div>
-        <button class="btn ghost" id="refresh" style="align-self:flex-start">Refresh</button>
-      </div>
-      <div class="chart">${riverChart(f.history || [], p.danger_level_m3s)}</div>
-      <p class="note">Modelled river flow, not gauge readings. Can't see glacier or avalanche floods. ${skill}</p>
-    </div>`;
-}
-
-function lakesHTML(lakes) {
-  if (!lakes || !lakes.length) return `<div class="card"><h2>Glacial lakes</h2><div class="empty">No lake data yet. Run <code>python ndwi_lakes.py</code></div></div>`;
-  return lakes.map((L) => {
-    const r = L.summary || {}, sel = S.sel[L.lake] || new Set();
-    const trend = r.trend_pct_per_year != null
-      ? `${r.area_first_km2.toFixed(2)} → ${r.area_last_km2.toFixed(2)} km² (${esc(r.first.slice(0, 4))}–${esc(r.last.slice(0, 4))})` : "Needs 2 good years";
-    const checked = r.human_reviewed ? `<span class="chip ok">Checked by a person</span>` : `<span class="chip warn">Not checked yet</span>`;
-    const scenes = L.scenes.map((sc) => {
-      const st = sc.human ? (sc.human.decision === "accept" ? "kept" : "dropped") : "";
-      const flag = (sc.auto_flags || []).length ? `<span class="flag" title="${esc(sc.auto_flags.join(", "))}"> ⚠</span>` : "";
-      return `<button class="scene ${st} ${sel.has(sc.date) ? "on" : ""}" data-lake="${esc(L.lake)}" data-date="${esc(sc.date)}"
-                title="${esc(sc.human ? sc.human.decision + " by " + sc.human.by : "not checked")}">
-                <b>${esc(sc.date.slice(0, 4))}${flag}</b>${sc.area_km2.toFixed(2)} km²</button>`;
-    }).join("");
-    const controls = L.reviewable ? `<div class="row">
-        <button class="btn" data-act="accept" data-lake="${esc(L.lake)}">Keep</button>
-        <button class="btn bad" data-act="reject" data-lake="${esc(L.lake)}">Drop</button>
-        <input class="reason" placeholder="Why (optional)" data-reason="${esc(L.lake)}" style="flex:1;min-width:120px">
-      </div>` : "";
-    const title = L.lake.replace(/_/g, " ").replace(/^\w/, (c) => c.toUpperCase());
-    return `<div class="card lake"><h2>${esc(title)} lake</h2>
-        <div class="row" style="margin-bottom:6px"><span class="big">${trend}</span>${checked}</div>
-        <div class="scenes">${scenes}</div>${controls}
-        <p class="note">Keep a year only if the yellow line follows the whole shore in the picture below.</p></div>`;
-  }).join("");
-}
-
-function lakeImagesHTML(lakes) {
-  return (lakes || []).filter((L) => L.image).map((L) => `<div class="card lake-img">
-      <img src="${esc(L.image)}?t=${Date.now()}" alt="Satellite water map with the detected lake outline for each year">
-      <p class="note">Blue = water. Yellow = the outline the computer found. ⚠ = the computer is unsure about that year.</p></div>`).join("");
-}
-
-function surgeHTML(sg) {
-  const opts = sg.places.map((p) => `<option ${p === sg.at ? "selected" : ""}>${esc(p)}</option>`).join("");
-  const rows = sg.rows.filter((r) => r.warning_min > 0);
-  const max = Math.max(1, ...rows.map((r) => r.warning_min));
-  const bars = rows.map((r) => {
-    const est = !r.basis.startsWith("observed");
-    const extra = sg.sat ? `<small>${fmtMin(r.warning_if_satellite_min)} from space</small>` : `<small>${est ? "≈" : ""}${esc(r.eta)}</small>`;
-    return `<div class="name">${esc(r.place)}</div>
-      <div class="track"><div class="fill ${est ? "est" : ""}" style="width:${(100 * r.warning_min / max).toFixed(1)}%"></div></div>
-      <div class="t">${fmtMin(r.warning_min)}${extra}</div>`;
-  }).join("");
-  const alarm = sg.silent && sg.silent.alarm
-    ? `<div class="alarm">Rasuwagadhi gauge silent for ${sg.silent.silent_min} min. Treat it as a flood.</div>` : "";
-  return `<div class="card"><h2>Surge arrival</h2>
-      <div class="row">
-        <label class="field">Seen at<select id="s-at">${opts}</select></label>
-        <label class="field">Time<input id="s-time" value="${esc(sg.time)}" size="6"></label>
-        <label class="field">Seen from space (h earlier)<input id="s-sat" type="number" min="0" max="48" step="1" value="${sg.sat || 0}" style="width:90px"></label>
-      </div>
-      <div class="bars">${bars}</div>${alarm}
-      <p class="note">Time to get out, from the real 26 August flood. Striped = estimated between towns.</p></div>`;
-}
-
-function renderPredict() {
-  const d = S.data;
-  $("#predict").innerHTML = bandHTML(d.forecast) +
-    `<div class="grid"><div>${surgeHTML(d.surge)}</div><div>${lakesHTML(d.lakes)}</div></div>${lakeImagesHTML(d.lakes)}`;
-  const rf = $("#refresh");
-  if (rf) rf.onclick = () => busy(rf, "Checking...", async () => {
-    const j = await api("/api/forecast/refresh", { station: d.forecast && d.forecast.station });
-    S.data.forecast = j.forecast; renderPredict(); toast("River updated.");
-  });
-  $$(".scene").forEach((b) => (b.onclick = () => {
-    const set = S.sel[b.dataset.lake] || (S.sel[b.dataset.lake] = new Set());
-    set.has(b.dataset.date) ? set.delete(b.dataset.date) : set.add(b.dataset.date);
-    b.classList.toggle("on");
-  }));
-  $$("[data-act]").forEach((b) => (b.onclick = () => {
-    const lake = b.dataset.lake, dates = [...(S.sel[lake] || [])];
-    if (!dates.length) return toast("Pick a year first.", true);
-    if (!needName()) return;
-    busy(b, "Saving...", async () => {
-      const reason = $(`[data-reason="${lake}"]`)?.value || "";
-      const j = await api("/api/lakes/review", { lake, dates, decision: b.dataset.act, by: who(), reason });
-      S.data.lakes = j.lakes; S.sel[lake] = new Set(); renderPredict();
-      toast(b.dataset.act === "accept" ? "Kept." : "Dropped.");
-    });
-  }));
-  const upd = debounce(async () => {
-    try {
-      const q = new URLSearchParams({ at: $("#s-at").value, time: $("#s-time").value, sat: $("#s-sat").value || 0 });
-      S.data.surge = await api("/api/surge?" + q);
-      const card = $("#s-at").closest(".card");
-      const focusId = document.activeElement && document.activeElement.id;
-      card.outerHTML = surgeHTML(S.data.surge);
-      renderPredictSurgeHandlers();
-      if (focusId) $("#" + focusId)?.focus();
-    } catch (e) { toast(e.message, true); }
-  }, 350);
-  window.__surgeUpd = upd;
-  renderPredictSurgeHandlers();
-}
-function renderPredictSurgeHandlers() {
-  ["#s-at", "#s-time", "#s-sat"].forEach((q) => { const el = $(q); if (el) el.oninput = el.onchange = () => window.__surgeUpd(); });
-}
-
-/* ---------- RESPOND ---------- */
-const prettyMatch = (m) => String(m).replace(/\((\w+)\)/, (_, k) => `(${(NEED[k] || k).toLowerCase()})`);
-function needCard(c) {
-  const key = c.posts.join(",");
-  const sent = (S.data.dispatched || []).some((p) => p.join(",") === key);
-  const meta = [c.people ? (c.people === 1 ? "1 person" : `${c.people} people`) : "",
-    c.households ? (c.households === 1 ? "1 family" : `${c.households} families`) : "",
-    ...(c.vulnerable || []).map((v) => v.replace(/_/g, " ")), c.reports > 1 ? `${c.reports} reports` : ""].filter(Boolean).join(", ");
-  return `<div class="need u${c.urgency}"><div class="bar"></div>
-      <div><h3>${esc(c.place || "Unknown place")}<span>${esc(NEED[c.need] || c.need)}</span></h3>
-        <p>${esc(c.summary)}</p><div class="who-meta">${esc(meta)}</div></div>
-      <div>${sent ? `<span class="chip ok">Team sent ✓</span>` : `<button class="btn ghost" data-send="${esc(key)}">Mark sent</button>`}</div>
-    </div>`;
-}
-function renderRespond() {
-  const t = S.triage;
-  const tools = `<div class="row">
-      <div class="seg"><button data-mode="sample" aria-pressed="${S.postsMode === "sample"}">Example posts</button>
-        <button data-mode="paste" aria-pressed="${S.postsMode === "paste"}">Paste posts</button></div>
-      <label class="check"><input type="checkbox" id="r-claude" ${S.useClaude ? "checked" : ""}> Use Claude</label>
-      <button class="btn" id="read">Read posts</button>
-    </div>
-    ${S.postsMode === "paste" ? `<textarea id="posts" rows="6" placeholder="One post per line" style="margin-top:12px">${esc(S.pasted || "")}</textarea>` : ""}`;
-  let body = `<div class="empty" style="margin-top:16px">Read posts to see who needs help.</div>`;
-  if (t) {
-    body = `<div class="row" style="margin-top:16px">
-        <span class="chip bad">${t.action.length} places need help</span>
-        <span class="chip warn">${t.verify.length} to check first</span>
-        <span class="chip">${t.missing.length} missing</span>
-        <span class="note" style="margin:0">${t.n} posts (${esc(t.source)}). Example posts are made up.</span></div>
-      <div class="cols"><div>${t.action.map(needCard).join("")}</div>
-        <div class="side card">
-          <h3>Check before acting</h3><ul>${t.verify.map((v) => `<li>${esc(v.summary)}</li>`).join("") || "<li>None</li>"}</ul>
-          <h3>Missing people</h3><ul>${t.missing.map((m) => `<li>${esc(m.summary)}</li>`).join("") || "<li>None</li>"}</ul>
-          <h3>Offers of help</h3><ul>${t.offers.map((o) => `<li>${esc(o.summary)}${o.matches.length ? `<br><span class="note">Best match: ${esc(prettyMatch(o.matches[0]))}</span>` : ""}</li>`).join("") || "<li>None</li>"}</ul>
-          <h3>Official updates</h3><ul>${t.official.map((o) => `<li>${esc(o)}</li>`).join("") || "<li>None</li>"}</ul>
-          <p class="note">Ignored: ${t.ignored.map((i) => esc(i.why)).join("; ") || "none"}</p>
-        </div></div>`;
+function mapSVG(map, towns, frontKm, me) {
+  const lat0 = 28.40, lat1 = 27.64, lon0 = 84.28, lon1 = 85.56, W = 640;
+  const kx = Math.cos((28 * Math.PI) / 180), K = W / ((lon1 - lon0) * kx), H = Math.round((lat0 - lat1) * K);
+  const X = (lon) => ((lon - lon0) * kx * K).toFixed(1), Y = (lat) => ((lat0 - lat) * K).toFixed(1);
+  const pts = map.towns.slice().sort((a, b) => a.km - b.km);
+  const path = pts.map((t, i) => `${i ? "L" : "M"}${X(t.lon)},${Y(t.lat)}`).join("");
+  let front = "";
+  if (frontKm != null && frontKm > 0) {
+    const seg = [];
+    for (let i = 0; i < pts.length; i++) {
+      if (pts[i].km <= frontKm) { seg.push([pts[i].lon, pts[i].lat]); continue; }
+      const a = pts[i - 1], b = pts[i], f = (frontKm - a.km) / Math.max(b.km - a.km, 1e-9);
+      seg.push([a.lon + (b.lon - a.lon) * f, a.lat + (b.lat - a.lat) * f]);
+      break;
+    }
+    front = `<path d="${seg.map((p, i) => `${i ? "L" : "M"}${X(p[0])},${Y(p[1])}`).join("")}" fill="none" stroke="#c0392b" stroke-width="9" stroke-linecap="round" stroke-linejoin="round" opacity=".9"/>`;
   }
-  $("#respond").innerHTML = `<h2>Who needs help</h2>${tools}${body}`;
-  $$("[data-mode]").forEach((b) => (b.onclick = () => { S.postsMode = b.dataset.mode; renderRespond(); }));
-  $("#r-claude").onchange = (e) => { S.useClaude = e.target.checked; };
-  const ta = $("#posts"); if (ta) ta.oninput = () => (S.pasted = ta.value);
-  $("#read").onclick = (e) => busy(e.target, "Reading...", async () => {
-    const text = S.postsMode === "paste" ? (S.pasted || "").trim() : "";
-    if (S.postsMode === "paste" && !text) throw new Error("Paste at least one post.");
-    S.triage = await api("/api/triage", { use_claude: S.useClaude, text });
-    renderRespond();
-  });
-  $$("[data-send]").forEach((b) => (b.onclick = () => {
-    if (!needName()) return;
-    const c = S.triage.action.find((x) => x.posts.join(",") === b.dataset.send);
-    busy(b, "Saving...", async () => {
-      const j = await api("/api/dispatch", { by: who(), place: c.place, need: c.need, posts: c.posts });
-      S.data.dispatched = j.dispatched; renderRespond(); toast("Logged: team sent.");
-    });
-  }));
+  const st = Object.fromEntries((towns || []).map((t) => [t.place, t.status]));
+  const color = (p) => ({ hit: "#c0392b", soon: "#e08a00", later: "#e9b949" }[st[p]] || "#13708f");
+  const LBL = { "Rasuwagadhi (border)": [-12, -6, "end", "Rasuwagadhi"], Timure: [-12, 13, "end"], Syaphrubesi: [-12, 5, "end"],
+    Betrawati: [12, 0, "start"], "Trishuli Bazar": [12, 14, "start"], Galchhi: [10, 20, "start"], Malekhu: [-10, -12, "end"],
+    Muglin: [0, -16, "middle"], Devghat: [12, 18, "start"] };
+  const dots = pts.map((t) => {
+    const [dx, dy, anchor, label] = LBL[t.place] || [10, 4, "start"];
+    const mine = t.place === me;
+    return `<g>${mine ? `<circle cx="${X(t.lon)}" cy="${Y(t.lat)}" r="13" fill="none" stroke="#142330" stroke-width="2.5"/>` : ""}
+      <circle cx="${X(t.lon)}" cy="${Y(t.lat)}" r="7" fill="${color(t.place)}" stroke="#fff" stroke-width="2"/>
+      <text x="${(+X(t.lon) + dx).toFixed(1)}" y="${(+Y(t.lat) + dy).toFixed(1)}" text-anchor="${anchor}" font-size="${mine ? 15 : 13}"
+        font-weight="${mine ? 700 : 600}" fill="#142330" paint-order="stroke" stroke="#fff" stroke-width="4">${esc(label || t.place)}</text></g>`;
+  }).join("");
+  const by = Y(28.3);
+  const ktm = map.kathmandu;
+  return `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Map of the Bhotekoshi-Trishuli river and towns">
+    <rect width="${W}" height="${H}" fill="#f6f9fa" rx="12"/>
+    <line x1="0" x2="${W}" y1="${by}" y2="${by}" stroke="#9aa9b3" stroke-dasharray="6 6"/>
+    <text x="16" y="${(+by - 10).toFixed(0)}" font-size="12" fill="#5a6a76">China (Tibet)</text>
+    <text x="16" y="${(+by + 20).toFixed(0)}" font-size="12" fill="#5a6a76">Nepal</text>
+    <path d="${path}" fill="none" stroke="#9cc8d8" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/>
+    ${front}${dots}
+    <rect x="${(+X(ktm.lon) - 6).toFixed(1)}" y="${(+Y(ktm.lat) - 6).toFixed(1)}" width="12" height="12" fill="#5a6a76" rx="2"/>
+    <text x="${(+X(ktm.lon) - 12).toFixed(1)}" y="${(+Y(ktm.lat) + 5).toFixed(1)}" font-size="13" fill="#5a6a76" text-anchor="end">Kathmandu</text>
+    <text x="${W - 24}" y="${H - 50}" font-size="14" font-weight="700" fill="#5a6a76" text-anchor="middle">N</text>
+    <path d="M${W - 24} ${H - 44} l0 24 M${W - 30} ${H - 36} l6 -8 l6 8" stroke="#5a6a76" stroke-width="2" fill="none"/></svg>`;
 }
 
-/* ---------- ALERTS ---------- */
-function checksHTML(a) {
-  const n = a.flags.length ? `<span class="chip warn">Check numbers: ${esc(a.flags.join(", "))}</span>` : `<span class="chip ok">Numbers match our data</span>`;
-  const ne = a.nepali_warnings.length ? a.nepali_warnings.map((w) => `<span class="chip warn">Nepali: ${esc(w)}</span>`).join("") : `<span class="chip ok">Nepali spelling looks right</span>`;
-  return n + ne;
-}
-function renderAlerts() {
-  const d = S.data, a = S.alert;
-  const st = Object.entries(d.stations).map(([k, v]) => `<option value="${esc(k)}" ${k === S.station ? "selected" : ""}>${esc(nice(v))}</option>`).join("");
-  let card = `<div class="empty">Write a draft to see it here.</div>`;
-  if (a) {
-    const [sev, cls] = SEV[a.draft.severity] || [a.draft.severity, ""];
-    card = `<div class="phone">
-        <div class="row" style="justify-content:space-between"><span class="chip ${cls} sev">${esc(sev)}</span>
-          <span class="note" style="margin:0">${esc(a.draft.audience)}</span></div>
-        ${S.editing
-          ? `<textarea id="a-ne" rows="4" style="font-family:var(--nepali)">${esc(a.ne)}</textarea><textarea id="a-en" rows="3">${esc(a.en)}</textarea>`
-          : `<p class="ne">${esc(a.ne)}</p><p class="en">${esc(a.en)}</p>`}
-        <div class="checks" id="a-checks">${checksHTML(a)}</div>
-        <div class="row">
-          <button class="btn" id="a-ok">Approve</button>
-          <button class="btn ghost" id="a-edit">${S.editing ? "Done editing" : "Edit"}</button>
-          <button class="btn bad" id="a-no">Reject</button>
-          <input class="reason" id="a-why" placeholder="Reason, if rejecting" style="flex:1;min-width:140px">
-        </div>
-        <p class="note">${a.draft._source === "claude" ? "Written by Claude." : "Standard wording."} ${esc(a.draft.uncertainty || "")}${a.note ? " " + esc(a.note) : ""}</p>
-      </div>`;
-  }
-  const DEC = { approve: ["Approved", "ok"], reject: ["Rejected", "bad"] };
-  const log = `<div class="card"><h2>Decisions</h2>${d.alerts.length ? `<table>
-      <tr><th>Time</th><th></th><th>By</th><th>About</th><th>Edited</th></tr>
-      ${d.alerts.map((e) => { const [w, c] = DEC[e.decision] || [e.decision, ""];
-        return `<tr><td>${esc(e.time.slice(11, 16))}</td><td><span class="chip ${c}">${esc(w)}</span></td><td>${esc(e.by)}</td>
-        <td>${esc({ surge: "Surge", forecast: "River", lake: "Lake" }[e.about] || e.about)}</td><td>${e.edited ? "yes" : ""}</td></tr>`; }).join("")}</table>`
-      : `<p class="note">No decisions yet.</p>`}
-      <p class="note">Nothing is sent automatically. This demo never sends.</p></div>`;
-  $("#alerts").innerHTML = `<h2>Alert</h2><div class="row">
-      <div class="seg">${[["surge", "Surge"], ["forecast", "River"], ["lake", "Lake"]].map(([k, v]) =>
-        `<button data-src="${k}" aria-pressed="${S.source === k}">${v}</button>`).join("")}</div>
-      ${S.source === "forecast" ? `<select id="a-st">${st}</select>` : ""}
-      <label class="check"><input type="checkbox" id="a-claude" ${S.useClaude ? "checked" : ""}> Use Claude</label>
-      <button class="btn" id="a-draft">Write draft</button></div>
-    <div class="cols" style="grid-template-columns:1.2fr 1fr">${card}${log}</div>`;
-  $$("[data-src]").forEach((b) => (b.onclick = () => { S.source = b.dataset.src; renderAlerts(); }));
-  const sel = $("#a-st"); if (sel) { S.station = sel.value; sel.onchange = () => (S.station = sel.value); }
-  $("#a-claude").onchange = (e) => { S.useClaude = e.target.checked; };
-  $("#a-draft").onclick = (e) => busy(e.target, "Writing...", async () => {
-    const j = await api("/api/alert/draft", { source: S.source, station: S.station, use_claude: S.useClaude });
-    S.alert = { ...j, en: j.draft.english, ne: j.draft.nepali }; S.editing = false;
-    renderAlerts(); if (j.note) toast(j.note);
-  });
-  if (!a) return;
-  const recheck = debounce(async () => {
-    try {
-      const c = await api("/api/alert/check", { english: a.en, nepali: a.ne, facts: a.facts });
-      Object.assign(a, c); $("#a-checks").innerHTML = checksHTML(a);
-    } catch (e) { toast(e.message, true); }
-  }, 300);
-  const ne = $("#a-ne"), en = $("#a-en");
-  if (ne) ne.oninput = () => { a.ne = ne.value; recheck(); };
-  if (en) en.oninput = () => { a.en = en.value; recheck(); };
-  $("#a-edit").onclick = () => { S.editing = !S.editing; renderAlerts(); };
-  const decide = (decision, btn) => {
-    if (!needName()) return;
-    const reason = $("#a-why").value.trim();
-    if (decision === "reject" && !reason) return toast("Add a reason for rejecting.", true);
-    busy(btn, "Saving...", async () => {
-      const j = await api("/api/alert/decide", { decision, by: who(), reason, english: a.en, nepali: a.ne, draft: a.draft, facts: a.facts });
-      S.data.alerts = j.alerts; S.alert = null; S.editing = false; renderAlerts();
-      toast(decision === "approve" ? "Approved. Ready to send." : "Rejected. Nothing sent.");
+/* ---------- landing ---------- */
+async function renderLanding() {
+  clearTimeout(S.timer);
+  document.body.className = "";
+  let places = Object.keys(NE);
+  try { const p = await api("/api/public/state"); places = p.map.towns.map((t) => t.place); } catch (e) { /* offline */ }
+  $("#app").innerHTML = `<div class="landing"><div class="landing-inner">
+    <div class="wordmark">Sajag<small>सजग</small></div>
+    <p class="lead">Flood alerts for the Bhotekoshi–Trishuli river.</p>
+    <div class="choices">
+      <div class="choice"><div class="icon">${ICON.home}</div><h2>I live along the river</h2><p>See warnings for your area.</p>
+        <div class="row"><select id="l-area" aria-label="Your area">${places.map((p) => `<option ${p === S.area ? "selected" : ""}>${esc(p)}</option>`).join("")}</select>
+        <button class="btn big" data-act="as-resident">Continue</button></div></div>
+      <div class="choice"><div class="icon">${ICON.shield}</div><h2>I'm an official</h2><p>Watch the rivers and send alerts.</p>
+        <form id="login"><input id="l-name" placeholder="Your name" autocomplete="name" value="${esc(S.name)}">
+          <input id="l-pass" type="password" placeholder="Passcode" autocomplete="current-password">
+          <button class="btn big" type="submit">Log in</button>
+          <span class="hint">The passcode is shown in the server window.</span></form></div>
+    </div></div></div>`;
+  $("#login").onsubmit = (e) => {
+    e.preventDefault();
+    busy(e.submitter, "Logging in...", async () => {
+      const j = await api("/api/login", { name: $("#l-name").value.trim(), passcode: $("#l-pass").value });
+      setRole("official", j.token, j.name); route();
     });
   };
-  $("#a-ok").onclick = (e) => decide("approve", e.target);
-  $("#a-no").onclick = (e) => decide("reject", e.target);
 }
 
-/* ---------- REBUILD ---------- */
-function renderRebuild() {
-  $("#rebuild").innerHTML = `<div class="card" style="max-width:640px"><h2>Where is it safe to rebuild?</h2>
-      <p>The same satellite pictures can show new landslide scars and where the water went, so a family can see the risk to their plot. Whether to move stays their decision.</p>
-      <span class="chip">Not built yet</span></div>`;
+/* ---------- official view ---------- */
+function renderAdminShell() {
+  document.body.className = "admin";
+  $("#app").innerHTML = `<header class="top"><div class="brand">Sajag<small>सजग</small></div>
+    <nav class="tabs" role="tablist">${[["rivers", "Rivers"], ["satellite", "Satellite"], ["social", "Social media"], ["alerts", "Alerts"]]
+      .map(([k, v]) => `<button role="tab" data-act="tab" data-tab="${k}" aria-selected="${S.tab === k}">${v}</button>`).join("")}</nav>
+    <div class="right"><div id="simbar"></div><div class="meta" id="meta"></div><span class="user">${esc(S.name)}</span>
+      <button class="linklike" data-act="logout">Log out</button></div></header>
+    <main>
+      <section id="v-rivers"><h2 class="section-title">River watch</h2><div id="rv-chips"></div><div id="rv-band"></div>
+        <div class="grid"><div class="card"><h3 id="rv-arr-title">Flood arrival times</h3><div id="rv-arr"></div></div>
+          <div class="card map"><h3>Along the river</h3><div id="rv-map"></div></div></div>
+        <div id="rv-events"></div></section>
+      <section id="v-satellite" hidden><h2 class="section-title">Satellite: glacial lakes</h2><div id="sat"></div></section>
+      <section id="v-social" hidden><h2 class="section-title">Social media reports</h2>
+        <div class="banner">${ICON.info}<div><b>Simulated posts.</b> Once live, these come from Facebook, Instagram, X, TikTok and Viber groups.
+          Claude reads each post and sorts it into the list.</div></div>
+        <div id="so-controls"></div><div class="grid social-grid"><div id="so-feed"></div><div id="so-cards"></div></div></section>
+      <section id="v-alerts" hidden><h2 class="section-title">Public alert</h2>
+        <p class="section-sub">Alerts use river sensors only. Social media posts go to the rescue list.</p>
+        <div id="al-controls"></div><div class="grid wide-left"><div id="al-draft"></div><div><div id="al-sent"></div><div id="al-log"></div></div></div></section>
+    </main>`;
+  Object.keys(cache).forEach((k) => delete cache[k]);
+  showTab(S.tab);
+  renderAlertDraft();
+}
+function showTab(t) {
+  S.tab = t;
+  $$(".tabs button").forEach((b) => b.setAttribute("aria-selected", String(b.dataset.tab === t)));
+  ["rivers", "satellite", "social", "alerts"].forEach((k) => { const v = $("#v-" + k); if (v) v.hidden = k !== t; });
 }
 
-/* ---------- start ---------- */
-async function load() {
-  try {
-    S.data = await api("/api/state");
-  } catch (e) {
-    $("#predict").innerHTML = `<div class="empty">Can't reach the Sajag server. Is <code>python server.py</code> running?<br>${esc(e.message)}</div>`;
+function renderAdmin() {
+  const d = S.admin, sim = d.sim || {};
+  put("simbar", sim.running
+    ? `<div class="simbar on"><span>Simulation</span><span class="clock">${esc(sim.clock)}</span><button class="btn bad" data-act="sim-reset">Reset</button></div>`
+    : `<div class="simbar"><span>Simulation</span><select id="sim-speed" aria-label="Speed">
+        ${[["1", "Fast"], ["2", "Normal"], ["4", "Slow"]].map(([v, l]) => `<option value="${v}" ${S.simSpeed === v ? "selected" : ""}>${l}</option>`).join("")}</select>
+        <button class="btn alarm" data-act="sim-start">Start flood</button></div>`);
+  put("meta", `Claude $${d.spend.toFixed(3)} of $${d.cap.toFixed(2)}<br>build ${esc(d.build.slice(11))}`);
+  renderRivers(d, sim);
+  renderSatellite(d);
+  renderSocial(d, sim);
+  renderAlertSide(d);
+}
+
+function renderRivers(d, sim) {
+  put("rv-chips", riverChips(d.rivers, "bhotekoshi_trishuli"));
+  let band;
+  if (sim.running) {
+    const last = sim.gauge[sim.gauge.length - 1] || { level: 0 };
+    const next = (sim.towns || []).find((t) => t.status !== "hit");
+    const slots = 12;
+    band = sim.detected
+      ? `<div class="band danger"><div class="band-row"><div><div class="status">Surge detected</div>
+          <div class="where">Rasuwagadhi river gauge, 08:40</div></div>
+          <div class="stats"><div class="stat"><b>${last.level.toFixed(1)} m</b><span>last reading</span></div>
+            <div class="stat"><b>${sim.gauge_silent ? "No signal" : "Live"}</b><span>gauge</span></div>
+            ${next ? `<div class="stat"><b>${fmtMin(next.minutes_left)}</b><span>until ${esc(next.place)}</span></div>` : ""}</div></div>
+          <div class="chart">${lineChart(sim.gauge, "level", 3.0, { slots, label: "River level at Rasuwagadhi" })}</div>
+          <div class="axis"><span>08:30</span><span>dashed: warning level 3 m</span><span>08:41</span></div></div>`
+      : `<div class="band"><div class="band-row"><div><div class="status">Normal</div><div class="where">Rasuwagadhi river gauge, live</div></div>
+          <div class="stats"><div class="stat"><b>${last.level.toFixed(1)} m</b><span>river level</span></div></div></div>
+          <div class="chart">${lineChart(sim.gauge, "level", 3.0, { slots, label: "River level at Rasuwagadhi" })}</div>
+          <div class="axis"><span>08:30</span><span>dashed: warning level 3 m</span><span>08:41</span></div></div>`;
+  } else if (d.forecast && d.forecast.prediction) {
+    const f = d.forecast, p = f.prediction;
+    const cls = { NORMAL: "", WARN: "watch", ABOVE_DANGER_NOW: "danger" }[p.status] ?? "";
+    const word = { NORMAL: "Normal", WARN: "Flood watch", ABOVE_DANGER_NOW: "Above danger level" }[p.status] ?? p.status;
+    band = `<div class="band ${cls}"><div class="band-row"><div><div class="status">${esc(word)}</div>
+        <div class="where">${esc(f.name)}, ${esc(p.date)}</div></div>
+        <div class="stats"><div class="stat"><b>${p.probability == null ? "n/a" : Math.round(p.probability * 100) + "%"}</b><span>flood chance, 3 days</span></div>
+          <div class="stat"><b>${Math.round(p.discharge_m3s)}</b><span>m³/s now</span></div>
+          <div class="stat"><b>${Math.round(p.danger_level_m3s)}</b><span>m³/s danger level</span></div></div>
+        <button class="btn ghost" data-act="refresh" style="align-self:flex-start">Refresh</button></div>
+      <div class="chart">${lineChart(f.history || [], "q", p.danger_level_m3s, { label: "River flow, last 120 days" })}</div>
+      <div class="axis"><span>${esc((f.history[0] || {}).d || "")}</span><span>dashed: danger level</span><span>${esc((f.history[f.history.length - 1] || {}).d || "")}</span></div>
+      ${f.caught ? `<div class="chipline"><span class="chip">Forecast caught ${f.caught} of ${f.of} past floods</span></div>` : ""}</div>`;
+  } else {
+    band = `<div class="empty">No river forecast yet. Run <code>python train_forecast.py --station trishuli_betrawati</code></div>`;
+  }
+  put("rv-band", band);
+
+  let arr, title;
+  if (sim.running && sim.detected) {
+    title = "Flood arrival times";
+    const up = sim.towns.filter((t) => t.status !== "hit");
+    const max = Math.max(1, ...up.map((t) => t.minutes_left));
+    arr = `<div class="arrivals">${sim.towns.map((t) => `<div class="name">${esc(short(t.place))}</div>
+        <div class="track"><div class="fill ${t.status === "hit" ? "hit" : t.status === "soon" ? "soon" : "later"}" style="width:${t.status === "hit" ? 100 : (100 * t.minutes_left / max).toFixed(1)}%"></div></div>
+        <div class="t">${t.status === "hit" ? "reached" : "in " + fmtMin(t.minutes_left)}<small>${t.estimated ? "≈" : ""}${esc(t.eta)}</small></div>`).join("")}</div>
+      <p class="note">Speeds from the real 26 Aug 2026 flood. ≈ estimated between towns.</p>`;
+  } else if (sim.running) {
+    title = "Flood arrival times";
+    arr = `<div class="empty">No surge.</div>`;
+  } else {
+    title = "Flood arrival times (replay of 26 Aug 2026)";
+    const rp = d.replay;
+    const rows = rp ? rp.rows.filter((r) => r.warning_min > 0) : [];
+    const max = Math.max(1, ...rows.map((r) => r.warning_min));
+    arr = `<div class="row" style="margin-bottom:14px"><label class="field">Surge seen at<select id="rp-at">${d.places.map((p) =>
+        `<option ${rp && rp.detected_at === p ? "selected" : ""}>${esc(p)}</option>`).join("")}</select></label>
+        <label class="field">Time<input id="rp-time" value="${esc(rp ? rp.time : "08:40")}" size="6"></label>
+        <button class="btn ghost" data-act="replay" style="align-self:flex-end">Show</button></div>
+      ${rows.length ? `<div class="arrivals">${rows.map((r) => `<div class="name">${esc(short(r.place))}</div>
+        <div class="track"><div class="fill ${r.basis === "estimated" ? "est" : ""}" style="width:${(100 * r.warning_min / max).toFixed(1)}%"></div></div>
+        <div class="t">${fmtMin(r.warning_min)}<small>${r.basis === "estimated" ? "≈" : ""}${esc(r.eta)}</small></div>`).join("")}</div>
+        <p class="note">Warning time each town had on 26 Aug 2026. Striped = estimated between towns.</p>` : ""}`;
+  }
+  put("rv-arr-title", title);
+  put("rv-arr", arr);
+  put("rv-map", mapSVG(d.map, sim.running && sim.detected ? sim.towns : [], sim.running ? sim.front_km : null, null) +
+    `<div class="legend"><span><i style="background:#c0392b"></i>flooded</span><span><i style="background:#e08a00"></i>within 1 hour</span>
+      <span><i style="background:#e9b949"></i>later</span><span><i style="background:#13708f"></i>no flood</span><span>Approximate positions</span></div>`);
+  const ev = sim.running ? sim.events.slice() : [];
+  if (d.published && sim.running) ev.push({ t: d.published.sim_clock, what: `Alert sent to residents by ${d.published.by}` });
+  put("rv-events", ev.length ? `<div class="card" style="margin-top:20px"><h3>What happened</h3><ul class="timeline">${ev.map((e) =>
+    `<li><b>${esc(e.t)}</b><span>${esc(e.what)}</span></li>`).join("")}</ul></div>` : "");
+}
+
+function renderSatellite(d) {
+  if (!d.lakes || !d.lakes.length) {
+    put("sat", `<div class="empty">No satellite results yet. Run <code>python ndwi_lakes.py</code></div>`);
     return;
   }
-  S.useClaude = S.data.has_key;
-  S.triage = S.data.triage;
-  S.station = Object.keys(S.data.stations)[0];
-  renderMeta(); renderPredict(); renderRespond(); renderAlerts(); renderRebuild();
+  put("sat", d.lakes.map((L) => {
+    const [title, region] = LAKE_NAMES[L.lake] || [L.lake.replace(/_/g, " "), ""];
+    const f = L.featured.slice().sort((a, b) => a.date.localeCompare(b.date));
+    const first = f[0], last = f[f.length - 1];
+    const change = first && last && first !== last ? Math.round((100 * (last.area_km2 - first.area_km2)) / first.area_km2) : null;
+    const reviewer = (f.find((x) => x.human) || {}).human;
+    const stats = first ? `<div class="lake-stats">
+        <div><b>${first.area_km2.toFixed(2)} km²</b><span>${esc(first.date.slice(0, 4))}</span></div>
+        <div><b>${last.area_km2.toFixed(2)} km²</b><span>${esc(last.date.slice(0, 4))}</span></div>
+        ${change != null ? `<div><b>${change > 0 ? "+" : ""}${change}%</b><span>change</span></div>` : ""}
+        <div>${reviewer ? `<span class="chip ok">Checked by ${esc(reviewer.by)}</span>` : `<span class="chip warn">Not checked by a person</span>`}</div></div>` : "";
+    const shots = f.filter((x) => x.url).map((x) => `<figure class="shot"><img src="${esc(x.url)}" alt="Satellite image of ${esc(title)}, ${esc(x.date)}, lake edge in yellow">
+        <figcaption><b>${esc(x.date.slice(0, 4))}</b><span>${x.area_km2.toFixed(2)} km²</span><span class="note" style="margin:0">${esc(x.image_kind || "")}, ${esc(x.date)}</span></figcaption></figure>`).join("");
+    const fallback = !shots && L.combined ? `<figure class="shot"><img src="${esc(L.combined)}" alt="Satellite water map per year" style="aspect-ratio:auto;object-fit:contain;background:#fff"></figure>` : "";
+    const others = L.others.filter((x) => x.url);
+    return `<div style="margin-bottom:28px"><h3 style="font-size:21px;margin-bottom:2px">${esc(title)}</h3>
+        <p class="section-sub">${esc(region)}${region ? ". " : ""}Sentinel-2. Yellow line = lake edge found by the computer.</p>
+        ${stats}<div class="shots">${shots || fallback}</div>
+        ${others.length ? `<details><summary>Other years (not used)</summary><div class="thumbs">${others.map((x) => `<figure>
+          <img src="${esc(x.url)}" alt="${esc(x.date)}"><figcaption>${esc(x.date.slice(0, 4))}: ${esc(
+            x.human ? x.human.reason : (x.auto_flags || []).join(", ") || "not used")}</figcaption></figure>`).join("")}</div></details>` : ""}</div>`;
+  }).join(""));
 }
-$("#name").value = localStorage.getItem("sajag-name") || "";
-$("#name").oninput = (e) => localStorage.setItem("sajag-name", e.target.value);
-$$(".tabs button").forEach((b) => (b.onclick = () => showView(b.dataset.view)));
-showView((location.hash || "#predict").slice(1).replace(/[^a-z]/g, "") || "predict");
-load();
+
+const short = (p) => String(p).replace(" (border)", "");
+const PLATFORM = { facebook: "Facebook", x: "X", tiktok: "TikTok", instagram: "Instagram", viber: "Viber" };
+const prettyMatch = (m) => String(m).replace(/\((\w+)\)/, (_, k) => `(${(NEED[k] || k).toLowerCase()})`);
+function needCard(c, sentList) {
+  const key = c.posts.join(",");
+  const sent = (sentList || []).some((p) => p.join(",") === key);
+  const meta = [c.people ? (c.people === 1 ? "1 person" : `${c.people} people`) : "",
+    c.households ? (c.households === 1 ? "1 family" : `${c.households} families`) : "",
+    ...(c.vulnerable || []).map((v) => v.replace(/_/g, " ")), c.reports > 1 ? `${c.reports} posts` : ""].filter(Boolean).join(", ");
+  return `<div class="need u${c.urgency}"><div class="bar"></div>
+    <div><h4>${esc(c.place || "Unknown place")}<span>${esc(NEED[c.need] || c.need)}</span></h4><p>${esc(c.summary)}</p><div class="who-meta">${esc(meta)}</div></div>
+    <div>${sent ? `<span class="chip ok">Team sent ✓</span>` : `<button class="btn ghost" data-act="dispatch" data-key="${esc(key)}">Mark sent</button>`}</div></div>`;
+}
+function renderSocial(d, sim) {
+  const claude = `<label class="check"><input type="checkbox" data-act="claude-toggle" ${S.useClaude ? "checked" : ""} ${d.has_key ? "" : "disabled"}> Claude reads posts</label>`;
+  put("so-controls", sim.running
+    ? `<div class="row" style="margin-bottom:14px"><span class="chip">${sim.feed.length} of ${sim.total_posts} posts</span>
+        ${sim.parsing ? `<span class="chip warn">Claude is reading new posts…</span>` : ""}${claude}
+        ${(sim.notes || []).length ? `<span class="chip bad">${esc(sim.notes[sim.notes.length - 1])}</span>` : ""}</div>`
+    : `<div class="row" style="margin-bottom:14px"><button class="btn" data-act="triage">Read example posts</button>${claude}
+        <span class="note" style="margin:0">Or start the flood simulation to watch posts arrive.</span></div>`);
+  const t = d.triage;
+  put("so-cards", t ? `<div class="row" style="margin-bottom:12px"><span class="chip bad">${t.action.length} places need help</span>
+      <span class="chip warn">${t.verify.length} to check first</span><span class="chip">${t.missing.length} missing</span></div>
+      ${t.action.map((c) => needCard(c, d.dispatched)).join("")}
+      <div class="card side" style="margin-top:6px">
+        <h4>Check before acting</h4><ul>${t.verify.map((v) => `<li>${esc(v.summary)}</li>`).join("") || "<li>None</li>"}</ul>
+        <h4>Missing people</h4><ul>${t.missing.map((m) => `<li>${esc(m.summary)}</li>`).join("") || "<li>None</li>"}</ul>
+        <h4>Offers of help</h4><ul>${t.offers.map((o) => `<li>${esc(o.summary)}${o.matches.length ? `<br><span class="note">Best match: ${esc(prettyMatch(o.matches[0]))}</span>` : ""}</li>`).join("") || "<li>None</li>"}</ul>
+        <h4>Official updates</h4><ul>${t.official.map((o) => `<li>${esc(o)}</li>`).join("") || "<li>None</li>"}</ul></div>`
+    : `<div class="empty">No posts read yet.</div>`);
+  put("so-feed", sim.running ? `<div class="card"><h3>Posts coming in</h3><div class="feed">${sim.feed.length ? sim.feed.map((p) => `<div class="post">
+        <div class="top-line"><span class="platform p-${esc(p.source)}">${esc(PLATFORM[p.source] || p.source)}</span><span>${esc(p.at)}</span>
+          <span class="spacer"></span>${p.read ? `<span class="chip ok">read</span>` : `<span class="chip warn">new</span>`}</div>
+        <div class="ne">${esc(p.text)}</div></div>`).join("") : `<div class="empty">Waiting for posts…</div>`}</div></div>` : "");
+}
+
+function renderAlertSide(d) {
+  const st = Object.entries(d.stations).map(([k, v]) => `<option value="${esc(k)}" ${k === S.station ? "selected" : ""}>${esc(v)}</option>`).join("");
+  put("al-controls", `<div class="row" style="margin-bottom:16px"><div class="seg">${[["surge", "Surge"], ["forecast", "River forecast"], ["lake", "Glacial lake"]]
+      .map(([k, v]) => `<button data-act="alert-src" data-src="${k}" aria-pressed="${S.alertSource === k}">${v}</button>`).join("")}</div>
+      ${S.alertSource === "forecast" ? `<select id="al-station">${st}</select>` : ""}
+      <label class="check"><input type="checkbox" data-act="claude-toggle" ${S.useClaude ? "checked" : ""} ${d.has_key ? "" : "disabled"}> Claude writes it</label>
+      <button class="btn" data-act="draft">Write draft</button></div>`);
+  const p = d.published;
+  put("al-sent", p ? `<div class="card sent" style="margin-bottom:16px"><h3>Sent to residents</h3><p class="ne" style="margin:0 0 6px">${esc(p.nepali)}</p>
+      <p class="note" style="margin:0">${esc(p.english)}</p><p class="note">Approved by ${esc(p.by)} at ${esc(p.sent_at)}${p.sim_clock ? ` (simulation ${esc(p.sim_clock)})` : ""}.</p></div>` : "");
+  const DEC = { approve: ["Approved", "ok"], reject: ["Rejected", "bad"] };
+  put("al-log", `<div class="card"><h3>Decisions</h3>${d.alerts.length ? `<table><tr><th>Time</th><th></th><th>By</th><th>About</th><th>Edited</th></tr>
+      ${d.alerts.map((e) => { const [w, c] = DEC[e.decision] || [e.decision, ""];
+        return `<tr><td>${esc(e.time.slice(11, 16))}</td><td><span class="chip ${c}">${esc(w)}</span></td><td>${esc(e.by)}</td>
+          <td>${esc({ surge: "Surge", forecast: "River", lake: "Lake" }[e.about] || e.about)}</td><td>${e.edited ? "yes" : ""}</td></tr>`; }).join("")}</table>`
+      : `<p class="note">No decisions yet.</p>`}</div>`);
+}
+function renderAlertDraft() {
+  const a = S.alert, el = $("#al-draft");
+  if (!el) return;
+  if (!a) { el.innerHTML = `<div class="empty">Write a draft to see it here.</div>`; return; }
+  const [sev, cls] = SEV[a.draft.severity] || [a.draft.severity, ""];
+  const warns = [...a.flags.map((f) => `<span class="chip warn">Number not in our data: ${esc(f)}</span>`),
+    ...a.nepali_warnings.map((w) => `<span class="chip warn">Nepali: ${esc(w)}</span>`)].join("");
+  el.innerHTML = `<div class="phone">
+      <div class="row"><span class="chip">Draft</span><span class="chip ${cls}">${esc(sev)}</span><span class="spacer"></span><span class="note" style="margin:0">${esc(a.draft.audience)}</span></div>
+      ${S.editing ? `<textarea id="a-ne" rows="5" class="ne">${esc(a.ne)}</textarea><textarea id="a-en" rows="4">${esc(a.en)}</textarea>`
+        : `<p class="ne-text">${esc(a.ne)}</p><p class="en-text">${esc(a.en)}</p>`}
+      <div class="warns" id="a-warns">${warns}</div>
+      <div class="row"><button class="btn" data-act="approve">Approve and send</button>
+        <button class="btn ghost" data-act="edit">${S.editing ? "Done" : "Edit"}</button>
+        <button class="btn bad" data-act="reject">Reject</button>
+        <input id="a-why" placeholder="Reason, if rejecting" style="flex:1;min-width:140px"></div>
+      <p class="note">${a.draft._source === "claude" ? "Written by Claude." : "Standard wording."} ${esc(a.basis || "")}${a.note ? " " + esc(a.note) : ""}</p></div>`;
+}
+let recheckTimer;
+function recheck() {
+  clearTimeout(recheckTimer);
+  recheckTimer = setTimeout(async () => {
+    const a = S.alert;
+    if (!a) return;
+    try {
+      const c = await api("/api/alert/check", { english: a.en, nepali: a.ne, facts: a.facts });
+      Object.assign(a, c);
+      const w = $("#a-warns");
+      if (w) w.innerHTML = [...a.flags.map((f) => `<span class="chip warn">Number not in our data: ${esc(f)}</span>`),
+        ...a.nepali_warnings.map((x) => `<span class="chip warn">Nepali: ${esc(x)}</span>`)].join("");
+    } catch (e) { toast(e.message, true); }
+  }, 300);
+}
+
+/* ---------- resident view ---------- */
+function renderResidentShell() {
+  document.body.className = "resident";
+  $("#app").innerHTML = `<header class="top"><div class="brand">Sajag<small>सजग</small></div>
+    <div class="right"><span id="r-sim"></span><label class="row" style="gap:8px"><span class="note" style="margin:0">Your area</span>
+      <select id="r-area" aria-label="Your area"></select></label><button class="linklike" data-act="logout">Change</button></div></header>
+    <main><div id="r-rivers"></div><div id="r-hero"></div><div class="grid wide-left"><div class="card map"><h3>Along the river</h3><div id="r-map"></div></div>
+      <div><div id="r-msg"></div><div id="r-todo"></div><div id="r-towns"></div><div id="r-help"></div></div></div></main>`;
+  Object.keys(cache).forEach((k) => delete cache[k]);
+}
+function renderResident() {
+  const p = S.pub, a = p.alert, towns = p.towns || [];
+  const areas = p.map.towns.map((t) => t.place);
+  const sel = $("#r-area");
+  if (sel && !sel.options.length) sel.innerHTML = areas.map((x) => `<option ${x === S.area ? "selected" : ""}>${esc(x)}</option>`).join("");
+  put("r-rivers", riverChips(p.rivers, "bhotekoshi_trishuli"));
+  put("r-sim", p.simulation ? `<span class="chip simtag">Simulation ${esc(p.clock)}</span>` : "");
+  const me = towns.find((t) => t.place === S.area);
+  const areaNe = NE[S.area] || S.area;
+  let hero;
+  if (!a || !me) {
+    hero = `<div class="res-hero"><h1>No flood warning</h1><div class="ne">बाढीको चेतावनी छैन</div>
+      <p style="margin:14px 0 0;opacity:.9">${esc(S.area)}, Bhotekoshi–Trishuli river</p></div>`;
+  } else if (me.status === "hit") {
+    hero = `<div class="res-hero hit"><h1>The flood has reached ${esc(S.area)}</h1><div class="ne">${esc(areaNe)}मा बाढी पुगिसक्यो</div>
+      <div class="do">Stay on high ground. Don't go back to the river.</div><div class="ne">नदी किनारमा नफर्कनुहोस्।</div></div>`;
+  } else {
+    hero = `<div class="res-hero alert"><h1>Flood coming to ${esc(S.area)}</h1><div class="ne">${esc(areaNe)}मा बाढी आउँदैछ</div>
+      <div class="count">${fmtMin(me.minutes_left)}<small>expected about ${esc(me.eta)}</small></div>
+      <div class="do">Go uphill now, away from the river.</div><div class="ne">अहिले नै अग्लो ठाउँमा जानुहोस्।</div></div>`;
+  }
+  put("r-hero", hero);
+  put("r-map", mapSVG(p.map, a ? towns : [], a ? p.front_km : null, S.area) +
+    `<div class="legend"><span><i style="background:#c0392b"></i>flooded</span><span><i style="background:#e08a00"></i>within 1 hour</span>
+      <span><i style="background:#e9b949"></i>later</span><span><i style="background:#13708f"></i>no flood</span><span>Approximate positions</span></div>`);
+  put("r-msg", a ? `<div class="card msg" style="margin-bottom:16px"><h3>Official alert</h3><p class="ne-text">${esc(a.nepali)}</p>
+      <p class="note" style="margin:0 0 6px">${esc(a.english)}</p><span class="chip bad">Sent ${esc(a.sent_at)}</span></div>` : "");
+  put("r-todo", a ? `<div class="card" style="margin-bottom:16px"><h3>What to do</h3><ul class="todo">
+      ${[["Go uphill now, away from the river.", "तुरुन्तै अग्लो ठाउँमा जानुहोस्।"], ["Don't cross bridges.", "पुल पार नगर्नुहोस्।"],
+         ["Help elderly people and children.", "वृद्ध र बालबालिकालाई सहयोग गर्नुहोस्।"], ["Call Police 100 or Ambulance 102.", "प्रहरी १००, एम्बुलेन्स १०२"]]
+        .map(([en, ne], i) => `<li><span class="n">${i + 1}</span><span>${esc(en)}<span class="ne">${esc(ne)}</span></span></li>`).join("")}</ul></div>` : "");
+  put("r-towns", a && towns.length ? `<div class="card"><h3>Towns along the river</h3><ul class="towns">${towns.map((t) =>
+      `<li class="${t.place === S.area ? "me" : ""}"><span>${esc(t.place)}</span><span>${t.status === "hit" ? `<span class="chip bad">flooded</span>`
+        : `<span class="chip ${t.status === "soon" ? "warn" : ""}">in ${fmtMin(t.minutes_left)}</span>`}</span></li>`).join("")}</ul></div>` : "");
+  put("r-help", !a ? `<div class="card"><h3>Emergency numbers</h3><p style="margin:0">Police 100, Ambulance 102</p><p class="ne" style="margin:0;color:var(--muted)">प्रहरी १००, एम्बुलेन्स १०२</p></div>` : "");
+}
+
+/* ---------- polling ---------- */
+async function poll() {
+  clearTimeout(S.timer);
+  try {
+    if (S.role === "official") {
+      S.admin = await api("/api/admin/state");
+      if (!S.station) S.station = Object.keys(S.admin.stations)[0];
+      renderAdmin();
+    } else if (S.role === "resident") {
+      S.pub = await api("/api/public/state");
+      renderResident();
+    } else return;
+  } catch (e) {
+    if (S.role) toast(e.message, true);
+  }
+  const fast = (S.admin && S.admin.sim && S.admin.sim.running) || (S.pub && S.pub.simulation);
+  if (S.role) S.timer = setTimeout(poll, fast ? 1500 : 5000);
+}
+
+function route() {
+  clearTimeout(S.timer);
+  const as = new URLSearchParams(location.search).get("as");
+  if (as === "resident" && S.role !== "resident") setRole("resident");
+  if (S.role === "official" && S.token) { renderAdminShell(); poll(); }
+  else if (S.role === "resident") { renderResidentShell(); poll(); }
+  else renderLanding();
+}
+
+/* ---------- one handler for every action ---------- */
+document.addEventListener("click", (e) => {
+  const b = e.target.closest("[data-act]");
+  if (!b || b.disabled) return;
+  const act = b.dataset.act;
+  if (act === "as-resident") { S.area = $("#l-area").value; localStorage.setItem("sajag-area", S.area); setRole("resident"); route(); }
+  else if (act === "logout") logout();
+  else if (act === "tab") showTab(b.dataset.tab);
+  else if (act === "sim-start") busy(b, "Starting...", async () => {
+    await api("/api/sim/start", { use_claude: S.useClaude, seconds_per_minute: Number(S.simSpeed) });
+    S.alert = null; S.editing = false; renderAlertDraft(); toast("Simulation started. Surge at 08:40."); poll();
+  });
+  else if (act === "sim-reset") busy(b, "Resetting...", async () => { await api("/api/sim/reset", {}); S.alert = null; renderAlertDraft(); poll(); });
+  else if (act === "refresh") busy(b, "Checking...", async () => { await api("/api/forecast/refresh", { station: S.admin.forecast.station }); poll(); });
+  else if (act === "replay") busy(b, "...", async () => { await api("/api/replay", { at: $("#rp-at").value, time: $("#rp-time").value }); poll(); });
+  else if (act === "triage") busy(b, "Reading...", async () => { await api("/api/triage", { use_claude: S.useClaude }); poll(); });
+  else if (act === "dispatch") {
+    const c = S.admin.triage.action.find((x) => x.posts.join(",") === b.dataset.key);
+    busy(b, "Saving...", async () => { await api("/api/dispatch", { place: c.place, need: c.need, posts: c.posts }); toast("Logged: team sent."); poll(); });
+  }
+  else if (act === "alert-src") { S.alertSource = b.dataset.src; delete cache["al-controls"]; renderAlertSide(S.admin); }
+  else if (act === "draft") busy(b, "Writing...", async () => {
+    const j = await api("/api/alert/draft", { source: S.alertSource, station: S.station, use_claude: S.useClaude });
+    S.alert = { ...j, en: j.draft.english, ne: j.draft.nepali }; S.editing = false; renderAlertDraft();
+    if (j.note) toast(j.note);
+  });
+  else if (act === "edit") { S.editing = !S.editing; renderAlertDraft(); }
+  else if (act === "approve" || act === "reject") {
+    const reason = ($("#a-why") || {}).value || "";
+    if (act === "reject" && !reason.trim()) return toast("Add a reason for rejecting.", true);
+    const a = S.alert;
+    busy(b, "Sending...", async () => {
+      await api("/api/alert/decide", { decision: act, reason, english: a.en, nepali: a.ne, draft: a.draft, facts: a.facts });
+      S.alert = null; S.editing = false; renderAlertDraft();
+      toast(act === "approve" ? "Sent to residents." : "Rejected. Nothing sent."); poll();
+    });
+  }
+});
+document.addEventListener("change", (e) => {
+  const t = e.target;
+  if (t.id === "sim-speed") S.simSpeed = t.value;
+  else if (t.id === "al-station") S.station = t.value;
+  else if (t.id === "r-area") { S.area = t.value; localStorage.setItem("sajag-area", S.area); renderResident(); }
+  else if (t.dataset && t.dataset.act === "claude-toggle") {
+    S.useClaude = t.checked;
+    $$("[data-act=claude-toggle]").forEach((x) => (x.checked = S.useClaude));
+    if (S.admin && S.admin.sim && S.admin.sim.running) api("/api/sim/claude", { use_claude: S.useClaude }).catch((err) => toast(err.message, true));
+  }
+});
+document.addEventListener("input", (e) => {
+  if (!S.alert) return;
+  if (e.target.id === "a-ne") { S.alert.ne = e.target.value; recheck(); }
+  if (e.target.id === "a-en") { S.alert.en = e.target.value; recheck(); }
+});
+route();

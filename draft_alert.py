@@ -45,7 +45,7 @@ Say the uncertainty honestly. Nepali must be natural, standard Nepali (not Hindi
 - negative commands: "पार नगर्नुहोस्", "नदीमा नपस्नुहोस्"; say "अग्लो ठाउँ", not "उच्च ठाउँ"
 - use the Nepali place names given in the facts exactly
 - tone example: "तुरुन्तै नदी किनारबाट टाढा अग्लो ठाउँमा जानुहोस्। पुल पार नगर्नुहोस्।"
-End both messages by noting it is a draft awaiting official confirmation. Call write_alert once."""
+Do not write that it is a draft (the app labels drafts; the approved text is sent as written). Call write_alert once."""
 
 TOOL = {"name": "write_alert", "description": "Return the alert draft.",
         "input_schema": {"type": "object", "properties": {
@@ -108,37 +108,34 @@ def template_draft(f):
         ne_list = ", ".join(f"{NE_PLACES.get(x['place'], x['place'])} ~{x['eta']}" for x in f["expected"])
         return {"severity": "evacuate", "audience": "people along the Bhotekoshi-Trishuli",
                 "english": f"URGENT: flood surge on the Bhotekoshi-Trishuli. Expected around: {en_list}. "
-                           f"Move to high ground away from the river now. Do not cross bridges. "
-                           f"Draft, awaiting official confirmation.",
+                           f"Move to high ground away from the river now. Do not cross bridges.",
                 "nepali": f"अत्यावश्यक: भोटेकोशी-त्रिशूलीमा बाढी आउँदैछ। करिब पुग्ने समय: {ne_list}। "
-                          f"तुरुन्तै नदी किनारबाट टाढा अग्लो ठाउँमा जानुहोस्। पुल नतर्नुहोस्। "
-                          f"यो मस्यौदा हो, आधिकारिक पुष्टि बाँकी छ।",
+                          f"तुरुन्तै नदी किनारबाट टाढा अग्लो ठाउँमा जानुहोस्। पुल नतर्नुहोस्।",
                 "uncertainty": "Arrival times are estimates from the 26 Aug 2026 surge speed."}
     if f["type"] == "forecast":
         if f["status"] == "NORMAL":
             return {"severity": "advisory", "audience": "forecasters (internal)",
                     "english": f"No public alert: {f['station']} risk {f['risk_percent']}% is below the "
-                               f"{f['alert_threshold_percent']}% alert level. Draft, awaiting official confirmation.",
+                               f"{f['alert_threshold_percent']}% alert level.",
                     "nepali": f"सार्वजनिक सूचना आवश्यक छैन: जोखिम {f['risk_percent']}% छ, सतर्कता तह "
-                              f"{f['alert_threshold_percent']}% भन्दा कम। यो मस्यौदा हो, आधिकारिक पुष्टि बाँकी छ।",
+                              f"{f['alert_threshold_percent']}% भन्दा कम।",
                     "uncertainty": f["basis"]}
         return {"severity": "watch", "audience": f"people near the {f['station']}",
                 "english": f"Flood watch: {f['station']} may rise above danger level in the next "
                            f"{f['horizon_days']} days (model risk {f['risk_percent']}%). Keep away from riverbanks "
-                           f"and follow official updates. Draft, awaiting official confirmation.",
+                           f"and follow official updates.",
                 "nepali": f"बाढी सतर्कता: आगामी {f['horizon_days']} दिनभित्र नदी खतराको तह नाघ्न सक्छ "
                           f"(मोडेल जोखिम {f['risk_percent']}%)। नदी किनारमा नजानुहोस् र आधिकारिक सूचना पालना "
-                          f"गर्नुहोस्। यो मस्यौदा हो, आधिकारिक पुष्टि बाँकी छ।",
+                          f"गर्नुहोस्।",
                 "uncertainty": f["basis"]}
     top = f["lakes"][0]
     ne = NE_LAKES.get(top["lake"], top["lake"])
     return {"severity": "advisory", "audience": "glacial-lake monitoring teams",
             "english": f"Monitoring advisory: {top['lake']} lake area grew {top['change_percent']}% "
                        f"({top['area_first_km2']} to {top['area_last_km2']} km2, {top['first']} to {top['last']}). "
-                       f"Prioritise inspection and sensors. Draft, awaiting official confirmation.",
+                       f"Prioritise inspection and sensors.",
             "nepali": f"निगरानी सूचना: {ne} हिमतालको क्षेत्रफल {top['first']} देखि {top['last']} सम्म "
-                      f"{top['change_percent']}% ले बढेको देखिन्छ। जाँच र सेन्सरमा प्राथमिकता दिनुहोस्। "
-                      f"यो मस्यौदा हो, आधिकारिक पुष्टि बाँकी छ।",
+                      f"{top['change_percent']}% ले बढेको देखिन्छ। जाँच र सेन्सरमा प्राथमिकता दिनुहोस्।",
             "uncertainty": f["basis"]}
 
 
