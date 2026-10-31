@@ -158,23 +158,44 @@ def triage_view(q, n, source):
 def alert_log():
     p = out("alert_log.jsonl")
     rows = []
+    key = dispatch_key() if SIM.running else None
     if os.path.exists(p):
         for line in open(p, encoding="utf-8"):
             try:
                 e = json.loads(line)
             except ValueError:
                 continue
+            run = str(e["facts"].get("_run") or "")
+            if (key and run != key) or (not key and run.startswith("sim:")):
+                continue   # during a simulation: this run only; otherwise: decisions made outside simulations
             rows.append({"time": e["time"], "decision": e["decision"], "by": e["reviewer"],
                          "about": e["facts"].get("type"),
                          "edited": e["final"].get("english") != e["ai_draft"].get("english")})
     return rows[::-1][:15]
 
 
+def dispatch_key():
+    """Which run a dispatch belongs to: this simulation, or this batch of example posts. Reset = new run."""
+    if SIM.running:
+        return "sim:" + SIM.run_id
+    t = read_json(out("triage.json")) or {}
+    return "examples:" + str(t.get("batch", ""))
+
+
 def dispatched():
+    """Teams sent in the current run only (the log file keeps every dispatch as an audit trail)."""
     p = out("dispatch_log.jsonl")
     if not os.path.exists(p):
         return []
-    return [json.loads(l)["posts"] for l in open(p, encoding="utf-8") if l.strip()]
+    key, rows = dispatch_key(), []
+    for line in open(p, encoding="utf-8"):
+        try:
+            e = json.loads(line)
+        except ValueError:
+            continue
+        if e.get("run") == key:
+            rows.append(e["posts"])
+    return rows
 
 
 def current_alert():
@@ -293,13 +314,13 @@ def do_triage(body, session):
     reports = sp.attach(posts, raw)
     q = sp.build_queues(reports)
     with LOCK:
-        write_json(out("triage.json"), {"reports": reports, "queues": q}, indent=1)
+        write_json(out("triage.json"), {"reports": reports, "queues": q, "batch": secrets.token_hex(4)}, indent=1)
     return {"triage": triage_view(q, len(posts), "Claude" if not mock else "saved answers")}
 
 
 def do_dispatch(body, session):
     entry = {"time": datetime.now().isoformat(timespec="seconds"), "by": session["name"], "place": body.get("place"),
-             "need": body.get("need"), "posts": body.get("posts") or []}
+             "need": body.get("need"), "posts": body.get("posts") or [], "run": dispatch_key()}
     with LOCK, open(out("dispatch_log.jsonl"), "a", encoding="utf-8") as f:
         f.write(json.dumps(entry) + "\n")
     return {"dispatched": dispatched()}
@@ -348,6 +369,7 @@ def do_decide(body, session):
     en, ne = body.get("english", draft.get("english")), body.get("nepali", draft.get("nepali"))
     c = checks(en, ne, facts)
     by = session["name"]
+    facts = dict(facts, _run=dispatch_key())   # logged with the decision, so each run's table starts clean
     if decision == "reject":
         reason = (body.get("reason") or "").strip()
         if not reason:

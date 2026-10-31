@@ -150,7 +150,7 @@ function loadMapData() {
   fetch("/map_data.json").then((r) => (r.ok ? r.json() : null)).then((d) => {
     if (!d || !d.border || !d.border.length) return;
     MAPDATA = d;
-    ["rv-nepal", "r-map"].forEach((k) => delete cache[k]);
+    ["rv-nepal", "r-map", "r-nepal"].forEach((k) => delete cache[k]);
     if (S.role === "official" && S.admin) renderRivers(S.admin, S.admin.sim || {});
     if (S.role === "resident" && S.pub) renderResident();
   }).catch(() => {});
@@ -498,7 +498,8 @@ function renderResidentShell() {
   $("#app").innerHTML = `<header class="top"><div class="brand">Sajag<small>सजग</small></div>
     <div class="right"><span id="r-sim"></span><label class="row" style="gap:8px"><span class="note" style="margin:0">Your area</span>
       <select id="r-area" aria-label="Your area"></select></label><button class="linklike" data-act="logout">Change</button></div></header>
-    <main><div id="r-rivers"></div><div id="r-hero"></div><div class="grid wide-left"><div class="card map"><h3 id="r-map-title">Along the river</h3><div id="r-map"></div></div>
+    <main><div id="r-rivers"></div><div id="r-hero"></div><div class="grid wide-left"><div><div class="card map"><h3 id="r-map-title">Along the river</h3><div id="r-map"></div></div>
+      <div class="card map" id="r-nepal-card" style="margin-top:20px"><h3>Map of Nepal</h3><div id="r-nepal"></div></div></div>
       <div><div id="r-msg"></div><div id="r-todo"></div><div id="r-towns"></div><div id="r-help"></div></div></div></main>`;
   Object.keys(cache).forEach((k) => delete cache[k]);
 }
@@ -519,6 +520,7 @@ function renderResident() {
     put("r-hero", `<div class="res-hero ${H[0]}"><h1>${esc(H[1])}</h1><div class="ne">${esc(H[2])}</div>
       <p style="margin:14px 0 0;opacity:.9">${esc(r.name)} river${r.place ? ", " + esc(r.place) : ""}</p></div>`);
     put("r-map", mapNepalSVG(p.rivers, S.river, p.map));
+    $("#r-nepal-card").hidden = true;
     put("r-help", `<div class="card"><h3>Emergency numbers</h3><p style="margin:0">Police 100, Ambulance 102</p><p class="ne" style="margin:0;color:var(--muted)">प्रहरी १००, एम्बुलेन्स १०२</p></div>`);
     return;
   }
@@ -538,6 +540,8 @@ function renderResident() {
       <div class="do">Go uphill now, away from the river.</div><div class="ne">अहिले नै अग्लो ठाउँमा जानुहोस्।</div></div>`;
   }
   put("r-hero", hero);
+  $("#r-nepal-card").hidden = false;
+  put("r-nepal", mapNepalSVG(p.rivers, S.river, p.map));
   put("r-map", mapSVG(p.map, a ? towns : [], a ? p.front_km : null, S.area) +
     `<div class="legend"><span><i style="background:#c0392b"></i>flooded</span><span><i style="background:#e08a00"></i>within 1 hour</span>
       <span><i style="background:#e9b949"></i>later</span><span><i style="background:#13708f"></i>no flood</span><span>Approximate positions</span></div>`);
@@ -603,7 +607,7 @@ document.addEventListener("click", (e) => {
     S.river = b.dataset.id;
     ["rv-chips", "rv-band", "rv-peaks", "rv-nepal"].forEach((k) => delete cache[k]);
     if (S.role === "official" && S.admin) renderRivers(S.admin, S.admin.sim || {});
-    if (S.role === "resident" && S.pub) { ["r-rivers", "r-hero", "r-map", "r-map-title", "r-help"].forEach((k) => delete cache[k]); renderResident(); }
+    if (S.role === "resident" && S.pub) { ["r-rivers", "r-hero", "r-map", "r-map-title", "r-help", "r-nepal"].forEach((k) => delete cache[k]); renderResident(); }
   }
   else if (act === "replay") busy(b, "...", async () => { await api("/api/replay", { at: $("#rp-at").value, time: $("#rp-time").value }); poll(); });
   else if (act === "triage") busy(b, "Reading...", async () => { await api("/api/triage", { use_claude: S.useClaude }); poll(); });

@@ -134,7 +134,18 @@ assert "by" not in pub["alert"]
 print("approve and send -> residents see the alert, towns and flood front OK")
 
 d = call("/api/dispatch", {"place": t["action"][0]["place"], "need": "rescue", "posts": t["action"][0]["posts"]})
-assert d["dispatched"][-1] == t["action"][0]["posts"]
+assert d["dispatched"] == [t["action"][0]["posts"]]
+call("/api/sim/start", {"use_claude": False, "seconds_per_minute": 0.05})           # a new run starts clean
+st2 = call("/api/admin/state")
+assert st2["dispatched"] == [] and st2["alerts"] == [] and st2["published"] is None, (st2["dispatched"], st2["alerts"])
+call("/api/sim/reset", {})
+tri2 = call("/api/triage", {"use_claude": False})["triage"]
+call("/api/dispatch", {"place": tri2["action"][0]["place"], "need": "rescue", "posts": tri2["action"][0]["posts"]})
+assert len(call("/api/admin/state")["dispatched"]) == 1
+call("/api/triage", {"use_claude": False})                                           # reading the posts again starts clean
+assert call("/api/admin/state")["dispatched"] == []
+assert len(open(os.path.join(OUT, "dispatch_log.jsonl")).read().splitlines()) == 2    # but the audit log keeps both
+print("team-sent marks reset with each run, decisions shown per run, audit log kept OK")
 call("/api/sim/reset", {})
 pub = call("/api/public/state", token=False); assert pub["alert"] is None and not pub["simulation"]
 call("/api/logout", {}); assert call("/api/admin/state", expect=401)
