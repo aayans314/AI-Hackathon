@@ -3,7 +3,7 @@
 # River points. Coordinates must sit ON the river (GloFAS grid is ~5 km).
 # Run `python fetch_data.py --probe <station>` to check a point.
 STATIONS = {
-    "trishuli_betrawati": {"name": "Trishuli @ Betrawati", "lat": 27.97, "lon": 85.19},
+    "trishuli_betrawati": {"name": "Trishuli @ Betrawati", "lat": 27.97, "lon": 85.14},
     "narayani_devghat":   {"name": "Narayani @ Devghat",   "lat": 27.71, "lon": 84.43},
     "bagmati_kathmandu":  {"name": "Bagmati @ Chobhar (KTM)", "lat": 27.66, "lon": 85.29},
     "koshi_chatara":      {"name": "Koshi @ Chatara",      "lat": 26.86, "lon": 87.16},

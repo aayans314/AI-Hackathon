@@ -28,6 +28,17 @@
 - pip conflicts are pre-existing, unrelated packages. Ignored on purpose.
 - Hardened Windows output encoding (Nepali text when redirected). Tests PASS on laptop.
 
+## ~01:30 — First live data
+- Smoke test OK (Open-Meteo reachable, no key needed).
+- Probe: config point 85.19 was a side stream (11.6 m3/s). Trishuli main stem at 85.14 (~194 m3/s).
+  Fixed config.py. Probe every other station before fetching it.
+
+## ~01:45 — Trishuli model trained on real (GloFAS) data
+- Danger level 598.7 m3/s. Test 2017-2026: warned 25/30 crossings (baseline 11/30),
+  median lead 2 days, ~11.7 false-alarm days/yr (same as baseline). ROC-AUC 0.96, PR-AUC 0.46.
+- Caveats: simulated discharge; alert threshold hit grid floor 0.05; only 15 val positives.
+- Silenced harmless joblib "physical cores" warning on Windows.
+
 ## NEXT
 1. You: run smoke/probe/fetch/train on real data, send me metrics + plot.
 2. Me: NDWI lake-growth script (needs Sentinel-2 TIFFs).

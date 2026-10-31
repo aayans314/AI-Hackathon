@@ -4,6 +4,9 @@ Usage:
   python predict_now.py --station trishuli_betrawati
   python predict_now.py --station trishuli_betrawati --future-rain   # uses real rain forecast
 """
+import warnings
+warnings.filterwarnings("ignore", message="Could not find the number of physical cores")  # harmless Windows/joblib noise
+
 import argparse
 import json
 import os

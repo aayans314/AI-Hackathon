@@ -5,6 +5,9 @@ Usage:
   python train_forecast.py --station trishuli_betrawati
   python train_forecast.py --station trishuli_betrawati --future-rain   # assumes a perfect rain forecast (optimistic)
 """
+import warnings
+warnings.filterwarnings("ignore", message="Could not find the number of physical cores")  # harmless Windows/joblib noise
+
 import argparse
 import json
 import os
