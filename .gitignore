@@ -1,0 +1,43 @@
+# --- secrets (never commit API keys) ---
+.env
+.env.*
+*.key
+.streamlit/secrets.toml
+
+# --- python ---
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+env/
+.ipynb_checkpoints/
+.pytest_cache/
+
+# --- generated outputs (models, plots, triage) ---
+outputs/*
+!outputs/.gitkeep
+
+# --- data: ignore downloads, keep the synthetic demo files ---
+data/*
+!data/.gitkeep
+!data/*_SYNTHETIC.json
+
+# claude_cache.json may contain real people's posts: keep it out of git
+data/claude_cache.json
+
+# --- satellite + footage (large files) ---
+*.tif
+*.tiff
+*.jp2
+*.SAFE/
+*.zip
+*.mp4
+*.mov
+*.mkv
+
+# --- OS / editors ---
+.DS_Store
+Thumbs.db
+desktop.ini
+.vscode/
+.idea/
