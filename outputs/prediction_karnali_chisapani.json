@@ -1,0 +1,14 @@
+{
+  "date": "2026-10-30",
+  "discharge_m3s": 1063.1,
+  "danger_level_m3s": 5765.6,
+  "horizon_days": 3,
+  "rain_last_3d_mm": 21.7,
+  "rain_last_7d_mm": 21.7,
+  "change_1d_pct_of_danger": -0.8,
+  "status": "NORMAL",
+  "probability": 0.0,
+  "alert_threshold": 0.5,
+  "warn": false,
+  "station": "Karnali @ Chisapani"
+}

@@ -16,15 +16,15 @@ env/
 htmlcov/
 *.log
 
-# --- generated outputs (models, plots, triage, alert log) ---
-outputs/*
-!outputs/.gitkeep
-*.joblib
+# --- generated outputs: committed on purpose (models, forecasts, lake images) so the app runs as in the video ---
 
-# --- data: ignore downloads and caches, keep synthetic demo files ---
+# --- data: keep synthetic demo files, downloaded river data (small, public) and checked station points ---
 data/*
 !data/.gitkeep
 !data/*_SYNTHETIC.json
+!data/*.csv
+!data/station_points.json
+data/_synthetic_test.csv
 # claude_cache.json may contain real people's posts
 data/claude_cache.json
 # keep human lake-review decisions (small audit trail), ignore everything else in lake folders

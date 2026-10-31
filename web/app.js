@@ -258,7 +258,7 @@ function renderAdminShell() {
           <div class="card map"><h3>Map of Nepal</h3><div id="rv-nepal"></div></div></div></div></section>
       <section id="v-satellite" hidden><h2 class="section-title">Satellite: glacial lakes</h2><div id="sat"></div></section>
       <section id="v-social" hidden><h2 class="section-title">Social media reports</h2>
-        <div class="banner">${ICON.info}<div><b>Simulated posts.</b> Once live, these come from Facebook, Instagram, X, TikTok and Viber groups.
+        <div class="banner">${ICON.info}<div><b>Simulated posts.</b> Once live, these come from public posts on Facebook, Instagram, X and TikTok. Private chats are never read.
           Claude reads each post and sorts it into the list.</div></div>
         <div id="so-controls"></div><div class="grid social-grid"><div id="so-feed"></div><div id="so-cards"></div></div></section>
       <section id="v-alerts" hidden><h2 class="section-title">Public alert</h2>
@@ -331,7 +331,8 @@ function renderRivers(d, sim) {
       <div class="axis"><span>${esc((f.history[0] || {}).d || "")}</span><span>dashed: danger level</span><span>${esc((f.history[f.history.length - 1] || {}).d || "")}</span></div>
       ${f.caught ? `<div class="chipline"><span class="chip">Forecast caught ${f.caught} of ${f.of} past floods</span></div>` : ""}</div>`;
   } else {
-    band = `<div class="empty">No forecast for this river yet. Run <code>python add_rivers.py</code></div>`;
+    band = bt ? `<div class="empty">No forecast yet. See “Try it yourself” in the README to download the river data.</div>`
+      : `<div class="empty">No forecast for this river yet. Run <code>python add_rivers.py</code></div>`;
   }
   put("rv-band", band);
   put("rv-peaks", peaksCard(fc));
@@ -405,7 +406,7 @@ function renderSatellite(d) {
 }
 
 const short = (p) => String(p).replace(" (border)", "");
-const PLATFORM = { facebook: "Facebook", x: "X", tiktok: "TikTok", instagram: "Instagram", viber: "Viber" };
+const PLATFORM = { facebook: "Facebook", x: "X", tiktok: "TikTok", instagram: "Instagram" };
 const prettyMatch = (m) => String(m).replace(/\((\w+)\)/, (_, k) => `(${(NEED[k] || k).toLowerCase()})`);
 function needCard(c, sentList) {
   const key = c.posts.join(",");

@@ -1,0 +1,190 @@
+{
+  "threshold": 0.0,
+  "nir_max": 0.15,
+  "ranking": [
+    {
+      "lake": "imja",
+      "scenes": 5,
+      "first": "2023-10-09",
+      "last": "2026-10-03",
+      "area_first_km2": 1.6873,
+      "area_last_km2": 1.8425,
+      "change_pct": 9.1981271854442,
+      "trend_km2_per_year": 0.051733333333337975,
+      "trend_pct_per_year": 3.066042395148342,
+      "scenes_used": [
+        "2023-10-09",
+        "2026-10-03"
+      ],
+      "human_reviewed": true,
+      "range_first_km2": [
+        1.4861,
+        1.7444
+      ],
+      "range_last_km2": [
+        1.6096,
+        1.9152
+      ],
+      "change_beyond_uncertainty": false
+    }
+  ],
+  "scenes": [
+    {
+      "lake": "imja",
+      "date": "2019-10-05",
+      "area_km2": 1.1863,
+      "pixels": 15248,
+      "pixel_m": [
+        8.85,
+        8.79
+      ],
+      "pixel_size_source": "geotiff",
+      "picked": "centre",
+      "valid_fraction": 0.994,
+      "snow_fraction": 0.118,
+      "edge_snow_fraction": 0.001,
+      "area_range_km2": [
+        0.0773,
+        1.8576
+      ],
+      "lake_ndwi_median": 0.334,
+      "lake_nir_median": 0.144,
+      "image": "lakes/imja_2019-10-05.png",
+      "image_kind": "true colour",
+      "auto_flags": [],
+      "human": {
+        "decision": "reject",
+        "by": "Aayan",
+        "reason": "east end cut off by ice",
+        "time": "2026-10-31T06:33:01"
+      },
+      "used": false
+    },
+    {
+      "lake": "imja",
+      "date": "2021-10-04",
+      "area_km2": 1.3021,
+      "pixels": 16737,
+      "pixel_m": [
+        8.85,
+        8.79
+      ],
+      "pixel_size_source": "geotiff",
+      "picked": "largest",
+      "valid_fraction": 0.995,
+      "snow_fraction": 0.43,
+      "edge_snow_fraction": 0.001,
+      "area_range_km2": [
+        0.4205,
+        2.4648
+      ],
+      "lake_ndwi_median": 0.149,
+      "lake_nir_median": 0.115,
+      "image": "lakes/imja_2021-10-04.png",
+      "image_kind": "true colour",
+      "auto_flags": [],
+      "human": {
+        "decision": "reject",
+        "by": "Aayan",
+        "reason": "east end cut off by ice",
+        "time": "2026-10-31T06:33:01"
+      },
+      "used": false
+    },
+    {
+      "lake": "imja",
+      "date": "2023-10-09",
+      "area_km2": 1.6873,
+      "pixels": 21687,
+      "pixel_m": [
+        8.85,
+        8.79
+      ],
+      "pixel_size_source": "geotiff",
+      "picked": "centre",
+      "valid_fraction": 0.999,
+      "snow_fraction": 0.054,
+      "edge_snow_fraction": 0.0,
+      "area_range_km2": [
+        1.4861,
+        1.7444
+      ],
+      "lake_ndwi_median": 0.313,
+      "lake_nir_median": 0.121,
+      "image": "lakes/imja_2023-10-09.png",
+      "image_kind": "true colour",
+      "auto_flags": [],
+      "human": {
+        "decision": "accept",
+        "by": "Aayan",
+        "reason": "outline follows the whole shore",
+        "time": "2026-10-31T06:32:55"
+      },
+      "used": true
+    },
+    {
+      "lake": "imja",
+      "date": "2025-10-13",
+      "area_km2": 1.2943,
+      "pixels": 16636,
+      "pixel_m": [
+        8.85,
+        8.79
+      ],
+      "pixel_size_source": "geotiff",
+      "picked": "centre",
+      "valid_fraction": 0.997,
+      "snow_fraction": 0.82,
+      "edge_snow_fraction": 0.155,
+      "area_range_km2": [
+        0.9408,
+        1.5788
+      ],
+      "lake_ndwi_median": 0.246,
+      "lake_nir_median": 0.122,
+      "image": "lakes/imja_2025-10-13.png",
+      "image_kind": "true colour",
+      "auto_flags": [],
+      "human": {
+        "decision": "reject",
+        "by": "Aayan",
+        "reason": "east end cut off by ice",
+        "time": "2026-10-31T06:33:01"
+      },
+      "used": false
+    },
+    {
+      "lake": "imja",
+      "date": "2026-10-03",
+      "area_km2": 1.8425,
+      "pixels": 23682,
+      "pixel_m": [
+        8.85,
+        8.79
+      ],
+      "pixel_size_source": "geotiff",
+      "picked": "centre",
+      "valid_fraction": 0.993,
+      "snow_fraction": 0.773,
+      "edge_snow_fraction": 0.214,
+      "area_range_km2": [
+        1.6096,
+        1.9152
+      ],
+      "lake_ndwi_median": 0.227,
+      "lake_nir_median": 0.117,
+      "image": "lakes/imja_2026-10-03.png",
+      "image_kind": "true colour",
+      "auto_flags": [
+        "area far from median 1.30 km2"
+      ],
+      "human": {
+        "decision": "accept",
+        "by": "Aayan",
+        "reason": "outline follows the whole shore",
+        "time": "2026-10-31T06:32:55"
+      },
+      "used": true
+    }
+  ]
+}

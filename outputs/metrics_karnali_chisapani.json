@@ -1,0 +1,91 @@
+{
+  "station": "karnali_chisapani",
+  "horizon_days": 3,
+  "danger_level_m3s": 5765.599200000001,
+  "future_rain_assumed": false,
+  "alert_prob_threshold": 0.5,
+  "test_period": "2017-01-01 to 2026-10-24",
+  "model_day_level": {
+    "precision": 0.2,
+    "recall": 0.15789473684210525,
+    "pr_auc": 0.1271317452374966,
+    "roc_auc": 0.8478199718706048
+  },
+  "baseline_day_level": {
+    "precision": 0.060240963855421686,
+    "recall": 0.5263157894736842
+  },
+  "model_false_alarm_days_per_year": 1.2232765838682669,
+  "baseline_false_alarm_days_per_year": 15.902595590287468,
+  "persistence_cutoff_x_danger": 0.7500000000000002,
+  "persistence_day_level": {
+    "precision": 0.04326923076923077,
+    "recall": 0.47368421052631576
+  },
+  "persistence_false_alarm_days_per_year": 20.286003349148757,
+  "model_events": {
+    "total": 7,
+    "warned": 2,
+    "first_of_season_total": 4,
+    "first_of_season_warned": 2,
+    "median_lead_days": 1.5
+  },
+  "baseline_events": {
+    "total": 7,
+    "warned": 6,
+    "first_of_season_total": 4,
+    "first_of_season_warned": 4,
+    "median_lead_days": 2.0
+  },
+  "persistence_events": {
+    "total": 7,
+    "warned": 5,
+    "first_of_season_total": 4,
+    "first_of_season_warned": 2,
+    "median_lead_days": 3.0
+  },
+  "events_detail": [
+    {
+      "date": "2018-08-13",
+      "warned": true,
+      "lead_days": 2,
+      "first_of_season": true
+    },
+    {
+      "date": "2020-07-29",
+      "warned": true,
+      "lead_days": 1,
+      "first_of_season": true
+    },
+    {
+      "date": "2020-08-19",
+      "warned": false,
+      "lead_days": 0,
+      "first_of_season": false
+    },
+    {
+      "date": "2022-09-17",
+      "warned": false,
+      "lead_days": 0,
+      "first_of_season": true
+    },
+    {
+      "date": "2022-10-08",
+      "warned": false,
+      "lead_days": 0,
+      "first_of_season": false
+    },
+    {
+      "date": "2022-10-10",
+      "warned": false,
+      "lead_days": 0,
+      "first_of_season": false
+    },
+    {
+      "date": "2024-07-08",
+      "warned": false,
+      "lead_days": 0,
+      "first_of_season": true
+    }
+  ]
+}

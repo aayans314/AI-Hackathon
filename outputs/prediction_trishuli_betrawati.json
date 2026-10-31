@@ -1,0 +1,14 @@
+{
+  "date": "2026-10-30",
+  "discharge_m3s": 108.7,
+  "danger_level_m3s": 598.7,
+  "horizon_days": 3,
+  "rain_last_3d_mm": 35.0,
+  "rain_last_7d_mm": 35.4,
+  "change_1d_pct_of_danger": 0.0,
+  "status": "NORMAL",
+  "probability": 0.0,
+  "alert_threshold": 0.05,
+  "warn": false,
+  "station": "Trishuli @ Betrawati"
+}

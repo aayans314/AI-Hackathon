@@ -1,0 +1,80 @@
+{
+  "detected_at": "Rasuwagadhi (border)",
+  "time": "08:40",
+  "satellite_hours": 0,
+  "rows": [
+    {
+      "place": "Rasuwagadhi (border)",
+      "river_km": 0,
+      "eta": "08:40",
+      "warning_min": 0,
+      "basis": "observed 26 Aug",
+      "warning_if_satellite_min": null
+    },
+    {
+      "place": "Timure",
+      "river_km": 3,
+      "eta": "08:42",
+      "warning_min": 2,
+      "basis": "estimated",
+      "warning_if_satellite_min": null
+    },
+    {
+      "place": "Syaphrubesi",
+      "river_km": 15,
+      "eta": "08:50",
+      "warning_min": 10,
+      "basis": "observed 26 Aug",
+      "warning_if_satellite_min": null
+    },
+    {
+      "place": "Betrawati",
+      "river_km": 45,
+      "eta": "09:20",
+      "warning_min": 40,
+      "basis": "observed 26 Aug",
+      "warning_if_satellite_min": null
+    },
+    {
+      "place": "Trishuli Bazar",
+      "river_km": 55,
+      "eta": "09:47",
+      "warning_min": 68,
+      "basis": "estimated",
+      "warning_if_satellite_min": null
+    },
+    {
+      "place": "Galchhi",
+      "river_km": 85,
+      "eta": "11:10",
+      "warning_min": 151,
+      "basis": "estimated",
+      "warning_if_satellite_min": null
+    },
+    {
+      "place": "Malekhu",
+      "river_km": 105,
+      "eta": "12:06",
+      "warning_min": 206,
+      "basis": "estimated",
+      "warning_if_satellite_min": null
+    },
+    {
+      "place": "Muglin",
+      "river_km": 140,
+      "eta": "13:43",
+      "warning_min": 303,
+      "basis": "estimated",
+      "warning_if_satellite_min": null
+    },
+    {
+      "place": "Devghat",
+      "river_km": 175,
+      "eta": "15:20",
+      "warning_min": 400,
+      "basis": "observed 26 Aug",
+      "warning_if_satellite_min": null
+    }
+  ],
+  "simulated": true
+}

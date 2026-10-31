@@ -1,0 +1,229 @@
+{
+  "station": "trishuli_betrawati",
+  "horizon_days": 3,
+  "danger_level_m3s": 598.6796,
+  "future_rain_assumed": false,
+  "alert_prob_threshold": 0.05,
+  "test_period": "2017-01-01 to 2026-10-24",
+  "model_day_level": {
+    "precision": 0.29012345679012347,
+    "recall": 0.618421052631579,
+    "pr_auc": 0.45998275596654775,
+    "roc_auc": 0.955962952960427
+  },
+  "baseline_day_level": {
+    "precision": 0.13636363636363635,
+    "recall": 0.23684210526315788
+  },
+  "model_false_alarm_days_per_year": 11.72306726207089,
+  "baseline_false_alarm_days_per_year": 11.621127546748534,
+  "persistence_cutoff_x_danger": 0.8600000000000003,
+  "persistence_day_level": {
+    "precision": 0.26804123711340205,
+    "recall": 0.6842105263157895
+  },
+  "persistence_false_alarm_days_per_year": 14.475439575774491,
+  "model_events": {
+    "total": 30,
+    "warned": 25,
+    "first_of_season_total": 9,
+    "first_of_season_warned": 7,
+    "median_lead_days": 2.0
+  },
+  "baseline_events": {
+    "total": 30,
+    "warned": 11,
+    "first_of_season_total": 9,
+    "first_of_season_warned": 6,
+    "median_lead_days": 2.0
+  },
+  "persistence_events": {
+    "total": 30,
+    "warned": 26,
+    "first_of_season_total": 9,
+    "first_of_season_warned": 6,
+    "median_lead_days": 2.0
+  },
+  "events_detail": [
+    {
+      "date": "2017-08-10",
+      "warned": true,
+      "lead_days": 1,
+      "first_of_season": true
+    },
+    {
+      "date": "2018-07-11",
+      "warned": true,
+      "lead_days": 2,
+      "first_of_season": true
+    },
+    {
+      "date": "2018-07-13",
+      "warned": true,
+      "lead_days": 3,
+      "first_of_season": false
+    },
+    {
+      "date": "2019-07-12",
+      "warned": true,
+      "lead_days": 2,
+      "first_of_season": true
+    },
+    {
+      "date": "2019-07-24",
+      "warned": true,
+      "lead_days": 3,
+      "first_of_season": false
+    },
+    {
+      "date": "2019-07-30",
+      "warned": true,
+      "lead_days": 2,
+      "first_of_season": false
+    },
+    {
+      "date": "2020-07-09",
+      "warned": true,
+      "lead_days": 3,
+      "first_of_season": true
+    },
+    {
+      "date": "2021-06-30",
+      "warned": false,
+      "lead_days": 0,
+      "first_of_season": true
+    },
+    {
+      "date": "2021-07-10",
+      "warned": true,
+      "lead_days": 3,
+      "first_of_season": false
+    },
+    {
+      "date": "2021-07-17",
+      "warned": true,
+      "lead_days": 3,
+      "first_of_season": false
+    },
+    {
+      "date": "2021-08-13",
+      "warned": true,
+      "lead_days": 1,
+      "first_of_season": false
+    },
+    {
+      "date": "2021-08-19",
+      "warned": true,
+      "lead_days": 1,
+      "first_of_season": false
+    },
+    {
+      "date": "2021-08-25",
+      "warned": true,
+      "lead_days": 1,
+      "first_of_season": false
+    },
+    {
+      "date": "2022-07-05",
+      "warned": true,
+      "lead_days": 3,
+      "first_of_season": true
+    },
+    {
+      "date": "2022-07-08",
+      "warned": true,
+      "lead_days": 2,
+      "first_of_season": false
+    },
+    {
+      "date": "2022-07-19",
+      "warned": true,
+      "lead_days": 1,
+      "first_of_season": false
+    },
+    {
+      "date": "2022-07-22",
+      "warned": false,
+      "lead_days": 0,
+      "first_of_season": false
+    },
+    {
+      "date": "2022-08-05",
+      "warned": true,
+      "lead_days": 3,
+      "first_of_season": false
+    },
+    {
+      "date": "2022-08-11",
+      "warned": true,
+      "lead_days": 1,
+      "first_of_season": false
+    },
+    {
+      "date": "2023-08-14",
+      "warned": true,
+      "lead_days": 1,
+      "first_of_season": true
+    },
+    {
+      "date": "2023-08-25",
+      "warned": true,
+      "lead_days": 2,
+      "first_of_season": false
+    },
+    {
+      "date": "2024-07-07",
+      "warned": true,
+      "lead_days": 3,
+      "first_of_season": true
+    },
+    {
+      "date": "2024-07-14",
+      "warned": true,
+      "lead_days": 3,
+      "first_of_season": false
+    },
+    {
+      "date": "2024-07-17",
+      "warned": true,
+      "lead_days": 2,
+      "first_of_season": false
+    },
+    {
+      "date": "2024-07-22",
+      "warned": true,
+      "lead_days": 1,
+      "first_of_season": false
+    },
+    {
+      "date": "2024-07-30",
+      "warned": true,
+      "lead_days": 2,
+      "first_of_season": false
+    },
+    {
+      "date": "2024-08-06",
+      "warned": true,
+      "lead_days": 2,
+      "first_of_season": false
+    },
+    {
+      "date": "2024-08-19",
+      "warned": false,
+      "lead_days": 0,
+      "first_of_season": false
+    },
+    {
+      "date": "2024-09-28",
+      "warned": false,
+      "lead_days": 0,
+      "first_of_season": false
+    },
+    {
+      "date": "2026-07-13",
+      "warned": false,
+      "lead_days": 0,
+      "first_of_season": true
+    }
+  ]
+}
