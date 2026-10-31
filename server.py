@@ -434,6 +434,8 @@ class Handler(BaseHTTPRequestHandler):
                 if ".." in name or not re.fullmatch(r"(lakes/)?[\w.-]+\.png", name) or not os.path.exists(out(name)):
                     return self._send(404, {"error": "not found"})
                 return self._send(200, open(out(name), "rb").read(), "image/png")
+            if u.path == "/map_data.json" and not os.path.exists(os.path.join(WEB, "map_data.json")):
+                return self._send(200, {"border": [], "rivers": []})   # no downloaded map yet: app uses its fallback
             rel = "index.html" if u.path in ("/", "") else u.path.lstrip("/")
             path = os.path.abspath(os.path.join(WEB, rel))
             if not path.startswith(os.path.abspath(WEB) + os.sep) or not os.path.isfile(path):

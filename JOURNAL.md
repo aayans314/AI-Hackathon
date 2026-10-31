@@ -254,6 +254,16 @@
   them on (Bhotekoshi has 26 Aug 2026).
 - Server caches river CSVs by file time (page refreshes every 1.5-5 s). Tests: peaks + station positions.
 
+## ~07:21 — Real map of Nepal
+- Feedback: hand-drawn outline looked wrong; rivers were only dots; no Nepal map on the Bhotekoshi.
+- get_map.py (run once with internet): border from world-countries (ODbL), rivers from Natural Earth 1:10m
+  (public domain), clipped to Nepal's frame, simplified -> web/map_data.json. Prints which named lines it found.
+- Map: real border + river network; the selected river highlighted (name match; Bhotekoshi uses the corridor
+  towns); approximate courses through known towns if no data. Shown for every river, Bhotekoshi included,
+  with biggest past floods. Server returns an empty map (not 404) when the file is missing.
+- Bug caught on render: closed rings collapsed in simplify (start == end -> zero-length "line"). Fixed; test
+  now checks corners survive. River-download failure keeps the real border.
+
 ## Handover (if another agent continues)
 - Run: `python server.py`; official passcode printed in the server window. `python tests/run_all.py` must pass.
 - Layout: README "Layout". Design notes: docs/ARCHITECTURE.md. Facts and sources: docs/SOURCES.md.

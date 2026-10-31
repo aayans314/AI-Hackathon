@@ -1,7 +1,7 @@
 """Shared settings for Sajag. Edit station coordinates here."""
 import os
 
-BUILD = "2026-10-31 07:09"  # shown by doctor.py and the dashboard so you can tell which version is running
+BUILD = "2026-10-31 07:21"  # shown by doctor.py and the dashboard so you can tell which version is running
 ROOT = os.path.dirname(os.path.abspath(__file__))
 
 

@@ -55,11 +55,18 @@ Each river becomes clickable in the app (status dot: green normal, amber watch, 
 forecast band, its biggest past floods, and a map of Nepal with every station. Same data and caveats as the Trishuli (GloFAS modelled flow + ERA5 rain). The flood
 simulation, arrival times and map are for the Bhotekoshi–Trishuli only. Restart `server.py` afterwards.
 
+## Map of Nepal
+
+    python get_map.py      # once, needs internet: real border + rivers -> web/map_data.json
+
+Without it the app draws an approximate outline and approximate river courses.
+
 ## Data sources (say these in the video)
 
 - River flow: GloFAS (Copernicus Emergency Management Service) via Open-Meteo, modelled, not gauge readings.
 - Rainfall: ERA5 reanalysis via Open-Meteo.
 - Glacial lakes: Sentinel-2 images from the Copernicus Browser.
+- Map: border from world-countries (ODbL), rivers from Natural Earth (public domain).
 - 26 Aug 2026 timeline: Spotlight Nepal, Kathmandu Post, IRDR (docs/SOURCES.md).
 - Social media posts: simulated (made up for the demo).
 
@@ -173,6 +180,7 @@ More: [docs/RESPONSIBLE_AI.md](docs/RESPONSIBLE_AI.md).
     sim.py             flood simulation engine (fast clock, gauge, post waves, flood front)
     simulate.py        start / watch / status / reset the simulation from the terminal
     add_rivers.py      add Bagmati, Narayani, Koshi, Karnali (probe, download, train, forecast)
+    get_map.py         download a real map of Nepal (border + rivers) for the app
     web/               the frontend: index.html, app.js, style.css (no build step, works offline)
     doctor.py          setup check + one-call API check
     tests/             offline tests (python tests/run_all.py)

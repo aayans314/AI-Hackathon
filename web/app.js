@@ -144,14 +144,44 @@ const CITIES = [["Kathmandu", 85.324, 27.717, 10, 4, "start"], ["Pokhara", 83.98
   ["Biratnagar", 87.272, 26.455, 9, 4, "start"], ["Nepalgunj", 81.617, 28.05, 9, 13, "start"]];
 const STN_LBL = { bhotekoshi_trishuli: [11, -9, "start"], bagmati: [-11, 15, "end"], narayani: [-11, 5, "end"],
   koshi: [-11, 5, "end"], karnali: [11, 5, "start"] };
-function mapNepalSVG(rivers, selected) {
+// Real border + rivers come from web/map_data.json (python get_map.py). Without it: approximate outline and courses.
+let MAPDATA = null;
+function loadMapData() {
+  fetch("/map_data.json").then((r) => (r.ok ? r.json() : null)).then((d) => {
+    if (!d || !d.border || !d.border.length) return;
+    MAPDATA = d;
+    ["rv-nepal", "r-map"].forEach((k) => delete cache[k]);
+    if (S.role === "official" && S.admin) renderRivers(S.admin, S.admin.sim || {});
+    if (S.role === "resident" && S.pub) renderResident();
+  }).catch(() => {});
+}
+const RIVER_MATCH = { bhotekoshi_trishuli: /trishuli|trisuli/i, bagmati: /bagmati/i, narayani: /narayani|gandak/i,
+  koshi: /kosi|koshi|arun|tamur/i, karnali: /karnali|ghaghara|humla/i };
+// Approximate courses through towns and confluences on each river (used only without downloaded river data).
+const RIVER_FALLBACK = {
+  karnali: [[[81.336, 30.157], [81.826, 29.968], [81.61, 29.15], [81.291, 28.644], [81.12, 28.35]]],
+  koshi: [[[85.962, 27.965], [85.705, 27.637], [86.3, 27.25], [86.62, 27.08], [87.155, 26.917], [87.16, 26.86], [86.925, 26.525], [86.92, 26.4]],
+    [[87.42, 27.87], [87.21, 27.31], [87.155, 26.917]]],
+  narayani: [[[83.73, 28.78], [83.6, 28.5], [83.57, 28.35], [83.6, 28.1], [83.45, 27.95], [83.85, 27.88], [84.2, 27.8], [84.43, 27.74],
+    [84.42, 27.6], [84.2, 27.5], [83.92, 27.43]]],
+  bagmati: [[[85.42, 27.77], [85.35, 27.71], [85.29, 27.66], [85.24, 27.61], [85.35, 27.35], [85.48, 27.07], [85.4, 26.9], [85.28, 26.75]]],
+};
+function mapNepalSVG(rivers, selected, corridor) {
   const lon0 = 79.8, lon1 = 88.5, lat0 = 30.7, lat1 = 26.1, W = 640;
   const kx = Math.cos((28.4 * Math.PI) / 180), K = W / ((lon1 - lon0) * kx), H = Math.round((lat0 - lat1) * K);
   const X = (lon) => ((lon - lon0) * kx * K).toFixed(1), Y = (lat) => ((lat0 - lat) * K).toFixed(1);
-  const outline = NEPAL.map(([lo, la], i) => `${i ? "L" : "M"}${X(lo)},${Y(la)}`).join("") + "Z";
+  const line = (pts) => pts.map(([lo, la], i) => `${i ? "L" : "M"}${X(lo)},${Y(la)}`).join("");
+  const borderRings = MAPDATA ? MAPDATA.border : [NEPAL];
+  const outline = borderRings.map((r) => line(r) + "Z").join("");
+  const network = MAPDATA ? MAPDATA.rivers.map((r) => `<path d="${line(r.coords)}"/>`).join("") : "";
+  let hl = [];
+  if (selected === BT && corridor && corridor.towns) hl = [corridor.towns.slice().sort((a, b) => a.km - b.km).map((t) => [t.lon, t.lat])];
+  else if (MAPDATA && RIVER_MATCH[selected]) hl = MAPDATA.rivers.filter((r) => RIVER_MATCH[selected].test(r.name || "")).map((r) => r.coords);
+  if (!hl.length && RIVER_FALLBACK[selected]) hl = RIVER_FALLBACK[selected];
+  const highlight = hl.map((pts) => `<path d="${line(pts)}"/>`).join("");
   const col = { normal: "#2b7a51", watch: "#e08a00", danger: "#c0392b" };
   const cities = CITIES.map(([n, lo, la, dx, dy, an]) => `<rect x="${(+X(lo) - 4).toFixed(1)}" y="${(+Y(la) - 4).toFixed(1)}" width="8" height="8" rx="1.5" fill="#8a99a4"/>
-    <text x="${(+X(lo) + dx).toFixed(1)}" y="${(+Y(la) + dy).toFixed(1)}" text-anchor="${an}" font-size="11.5" fill="#5a6a76">${esc(n)}</text>`).join("");
+    <text x="${(+X(lo) + dx).toFixed(1)}" y="${(+Y(la) + dy).toFixed(1)}" text-anchor="${an}" font-size="11.5" fill="#5a6a76" paint-order="stroke" stroke="#f6f9fa" stroke-width="3">${esc(n)}</text>`).join("");
   const stations = rivers.filter((r) => r.lat != null).map((r) => {
     const [dx, dy, an] = STN_LBL[r.id] || [11, 5, "start"];
     const on = r.id === selected, c = r.active ? col[r.status] || "#13708f" : "#fff";
@@ -160,14 +190,19 @@ function mapNepalSVG(rivers, selected) {
       <text x="${(+X(r.lon) + dx).toFixed(1)}" y="${(+Y(r.lat) + dy).toFixed(1)}" text-anchor="${an}" font-size="${on ? 14 : 12.5}"
         font-weight="${on ? 700 : 600}" fill="${r.active ? "#142330" : "#9aa9b3"}" paint-order="stroke" stroke="#fff" stroke-width="4">${esc(r.name)}</text></g>`;
   }).join("");
-  return `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Map of Nepal with river stations">
+  const src = MAPDATA ? `Border: ${esc(MAPDATA.sources.border)}. Rivers: ${esc(MAPDATA.sources.rivers)}.` : "Approximate outline and river courses.";
+  return `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Map of Nepal with rivers and river stations">
     <rect width="${W}" height="${H}" fill="#f6f9fa" rx="12"/>
-    <path d="${outline}" fill="#e6eef2" stroke="#9aa9b3" stroke-width="1.5" stroke-linejoin="round"/>
-    <text x="${X(82.6)}" y="${Y(30.45)}" font-size="12" fill="#5a6a76">China (Tibet)</text>
-    <text x="${X(84.6)}" y="${Y(26.4)}" font-size="12" fill="#5a6a76">India</text>
+    <path d="${outline}" fill="#e6eef2" stroke="#8a99a4" stroke-width="1.5" stroke-linejoin="round"/>
+    <g fill="none" stroke="#9cc8d8" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round">${network}</g>
+    <g fill="none" stroke="#13708f" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round" opacity=".9">${highlight}</g>
+    <text x="${X(82.6)}" y="${Y(30.5)}" font-size="12" fill="#5a6a76">China (Tibet)</text>
+    <text x="${X(84.6)}" y="${Y(26.3)}" font-size="12" fill="#5a6a76">India</text>
     ${cities}${stations}</svg>
     <div class="legend"><span><i style="background:#2b7a51"></i>normal</span><span><i style="background:#e08a00"></i>flood watch</span>
-      <span><i style="background:#c0392b"></i>danger</span><span><i style="background:#fff;border:1.5px solid #9aa9b3"></i>no data yet</span><span>Approximate outline</span></div>`;
+      <span><i style="background:#c0392b"></i>danger</span><span><i style="background:#fff;border:1.5px solid #9aa9b3"></i>no data yet</span>
+      <span><i style="background:#13708f;border-radius:2px;width:16px;height:4px"></i>selected river</span></div>
+    <p class="note" style="margin-top:4px">${src}</p>`;
 }
 function peaksCard(f) {
   if (!f || !f.peaks || !f.peaks.length) return `<div class="empty">No history yet.</div>`;
@@ -219,8 +254,8 @@ function renderAdminShell() {
         <div id="rv-bt"><div class="grid"><div class="card"><h3 id="rv-arr-title">Flood arrival times</h3><div id="rv-arr"></div></div>
           <div class="card map"><h3>Along the river</h3><div id="rv-map"></div></div></div>
         <div id="rv-events"></div></div>
-        <div id="rv-other" hidden><div class="grid"><div class="card"><h3>Biggest past floods</h3><div id="rv-peaks"></div></div>
-          <div class="card map"><h3>Map</h3><div id="rv-nepal"></div></div></div></div></section>
+        <div id="rv-other"><div class="grid"><div class="card"><h3>Biggest past floods</h3><div id="rv-peaks"></div></div>
+          <div class="card map"><h3>Map of Nepal</h3><div id="rv-nepal"></div></div></div></div></section>
       <section id="v-satellite" hidden><h2 class="section-title">Satellite: glacial lakes</h2><div id="sat"></div></section>
       <section id="v-social" hidden><h2 class="section-title">Social media reports</h2>
         <div class="banner">${ICON.info}<div><b>Simulated posts.</b> Once live, these come from Facebook, Instagram, X, TikTok and Viber groups.
@@ -259,7 +294,11 @@ function renderRivers(d, sim) {
   put("rv-chips", riverChips(d.rivers, S.river));
   const bt = S.river === BT;
   $("#rv-bt").hidden = !bt;
-  $("#rv-other").hidden = bt;
+  $("#rv-other").hidden = false;
+  // Same layout for every river (past floods + map under the band); during a flood the flood sections come first.
+  const sec = $("#v-rivers"), btEl = $("#rv-bt"), other = $("#rv-other"), floodFirst = bt && sim.running;
+  if (floodFirst && btEl.nextElementSibling !== other) sec.insertBefore(btEl, other);
+  if (!floodFirst && other.nextElementSibling !== btEl) sec.insertBefore(other, btEl);
   const fc = (d.forecasts || {})[S.river] || (bt ? d.forecast : null);
   let band;
   if (bt && sim.running) {
@@ -295,11 +334,9 @@ function renderRivers(d, sim) {
     band = `<div class="empty">No forecast for this river yet. Run <code>python add_rivers.py</code></div>`;
   }
   put("rv-band", band);
-  if (!bt) {
-    put("rv-peaks", peaksCard(fc));
-    put("rv-nepal", mapNepalSVG(d.rivers, S.river));
-    return;
-  }
+  put("rv-peaks", peaksCard(fc));
+  put("rv-nepal", mapNepalSVG(d.rivers, S.river, d.map));
+  if (!bt) return;
 
   let arr, title;
   if (sim.running && sim.detected) {
@@ -474,14 +511,14 @@ function renderResident() {
   put("r-rivers", riverChips(p.rivers, S.river));
   const bt = S.river === BT;
   ["r-msg", "r-todo", "r-towns"].forEach((k) => { const el = $("#" + k); if (el) el.hidden = !bt; });
-  put("r-map-title", bt ? "Along the river" : "Map");
+  put("r-map-title", bt ? "Along the river" : "Map of Nepal");
   if (!bt) {
     const r = p.rivers.find((x) => x.id === S.river) || {};
     const H = { normal: ["", "No flood warning", "बाढीको चेतावनी छैन"], watch: ["watch", "Flood watch: the river may rise in the next 3 days", "आगामी ३ दिनमा नदी बढ्न सक्छ"],
       danger: ["alert", "The river is above danger level", "नदी खतराको तहमाथि छ"] }[r.status] || ["", "No flood warning", "बाढीको चेतावनी छैन"];
     put("r-hero", `<div class="res-hero ${H[0]}"><h1>${esc(H[1])}</h1><div class="ne">${esc(H[2])}</div>
       <p style="margin:14px 0 0;opacity:.9">${esc(r.name)} river${r.place ? ", " + esc(r.place) : ""}</p></div>`);
-    put("r-map", mapNepalSVG(p.rivers, S.river));
+    put("r-map", mapNepalSVG(p.rivers, S.river, p.map));
     put("r-help", `<div class="card"><h3>Emergency numbers</h3><p style="margin:0">Police 100, Ambulance 102</p><p class="ne" style="margin:0;color:var(--muted)">प्रहरी १००, एम्बुलेन्स १०२</p></div>`);
     return;
   }
@@ -537,6 +574,7 @@ async function poll() {
 
 function route() {
   clearTimeout(S.timer);
+  if (!MAPDATA) loadMapData();
   const as = new URLSearchParams(location.search).get("as");
   if (as === "resident" && S.role !== "resident") setRole("resident");
   if (S.role === "official" && S.token) { renderAdminShell(); poll(); }

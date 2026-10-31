@@ -12,7 +12,8 @@ import sys
 
 from config import BUILD, CLAUDE_MODEL, OUT_DIR, ROOT, STATIONS
 
-PROJECT_FILES = ["server.py", "sim.py", "simulate.py", "add_rivers.py", "tests/test_rivers.py", "web/index.html", "web/app.js", "web/style.css", "config.py", "doctor.py", "draft_alert.py", "features.py", "fetch_data.py",
+PROJECT_FILES = ["server.py", "sim.py", "simulate.py", "add_rivers.py", "tests/test_rivers.py", "get_map.py",
+                 "tests/test_map.py", "web/index.html", "web/app.js", "web/style.css", "config.py", "doctor.py", "draft_alert.py", "features.py", "fetch_data.py",
                  "ndwi_lakes.py", "predict_now.py", "social_parser.py", "surge_eta.py", "train_forecast.py",
                  "requirements.txt", "README.md", "JOURNAL.md", ".gitignore",
                  "docs/ARCHITECTURE.md", "docs/DEMO_SCRIPT.md", "docs/RESPONSIBLE_AI.md", "docs/SOURCES.md",
@@ -27,7 +28,8 @@ PROJECT_FILES = ["server.py", "sim.py", "simulate.py", "add_rivers.py", "tests/t
 # Stored in two halves and joined at runtime, so this file never contains another file's signature.
 _SIG = {"server.py": ("def make", "_server("), "sim.py": ("class S", "im:"), "simulate.py": ("def find", "_server("),
         "tests/test_sim.py": ("SIM TESTS", " PASSED"), "add_rivers.py": ("def probe", "_best("),
-        "tests/test_rivers.py": ("RIVERS TESTS", " PASSED"), "web/app.js": ("function renderAdmin", "Shell()"),
+        "tests/test_rivers.py": ("RIVERS TESTS", " PASSED"), "get_map.py": ("def simpl", "ify(pts, tol)"),
+        "tests/test_map.py": ("MAP TESTS", " PASSED"), "web/app.js": ("function renderAdmin", "Shell()"),
         "web/index.html": ('<div id="a', 'pp"></div>'), "web/style.css": (".band", "-row"), "config.py": ("BUILD", " = "), "doctor.py": ("def check", "_project"),
         "draft_alert.py": ("def nepali", "_warnings"), "features.py": ("def build", "_features"),
         "fetch_data.py": ("def fetch", "_discharge"), "ndwi_lakes.py": ("def lake", "_mask"),
