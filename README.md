@@ -1,5 +1,7 @@
 # Sajag (सजग)
 
+In our project, a person always makes the final call: an official approves every alert before any resident sees it, a dispatcher decides which rescue goes first, and an expert decides which satellite lake outlines to trust. (This sentence was meant to open my video; I left it out by mistake.)
+
 Flood early warning and rescue coordination for Nepal's rivers. Built for the Dartmouth AI at 70 Hackathon, 30–31 October 2026.
 
 > **About our video:** it runs slightly over the 3-minute limit. I'm sorry about that, and thank you for watching to the end. If you would like to try the app yourself, the steps are just below.
