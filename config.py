@@ -1,7 +1,34 @@
 """Shared settings for Sajag. Edit station coordinates here."""
 import os
 
+BUILD = "2026-10-31 04:41"  # shown by doctor.py and the dashboard so you can tell which version is running
 ROOT = os.path.dirname(os.path.abspath(__file__))
+
+
+def _load_dotenv(path):
+    """Read KEY=VALUE lines from .env (gitignored) without overriding the environment.
+    Handles UTF-8, UTF-8 with BOM (Notepad) and UTF-16 (PowerShell 5 Out-File)."""
+    if os.environ.get("SAJAG_NO_DOTENV") or not os.path.exists(path):
+        return
+    raw = open(path, "rb").read()
+    text = raw.decode("utf-16") if raw[:2] in (b"\xff\xfe", b"\xfe\xff") else raw.decode("utf-8-sig", "replace")
+    for line in text.splitlines():
+        line = line.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        key, val = line.split("=", 1)
+        key = key.strip()
+        for prefix in ("export ", "$env:", "set "):   # lines pasted from a shell still work
+            if key.lower().startswith(prefix.lower()):
+                key = key[len(prefix):].strip()
+        val = val.strip().strip('"').strip("'")
+        if key and key not in os.environ:
+            os.environ[key] = val
+            if key == "ANTHROPIC_API_KEY":
+                os.environ["SAJAG_KEY_SOURCE"] = ".env"
+
+
+_load_dotenv(os.path.join(ROOT, ".env"))
 # Tests set SAJAG_OUT to a temp folder so they never touch your real results.
 OUT_DIR = os.environ.get("SAJAG_OUT") or os.path.join(ROOT, "outputs")
 
@@ -31,4 +58,14 @@ ARCHIVE_URL = "https://archive-api.open-meteo.com/v1/archive"
 FORECAST_URL = "https://api.open-meteo.com/v1/forecast"
 TIMEZONE = "Asia/Kathmandu"
 
-CLAUDE_MODEL = "claude-haiku-5-5"  # fast + cheap model for extraction
+CLAUDE_MODEL = "claude-haiku-5-5"  # default and cheapest current Claude model
+# Price per million tokens (input, output), prompts up to 100K tokens (ours are a few thousand).
+PRICES_PER_MTOK = {"claude-haiku-5-5": (0.10, 0.50), "claude-sonnet-5-5": (2.00, 10.00)}
+# Model and effort per job. "adaptive" = Claude decides how much to think (better answers, more tokens).
+TASKS = {
+    "triage": {"model": "claude-haiku-5-5", "effort": "medium", "thinking": "adaptive"},
+    "alert": {"model": "claude-sonnet-5-5", "effort": "medium", "thinking": "adaptive"},  # better Nepali
+    "ping": {"model": "claude-haiku-5-5", "effort": "low", "thinking": "disabled"},
+}
+CLAUDE_BUDGET_USD = 1.00   # hard cap on total spend recorded by this project; change it here
+USAGE_FILE = os.environ.get("SAJAG_USAGE") or os.path.join(ROOT, "data", "claude_usage.json")

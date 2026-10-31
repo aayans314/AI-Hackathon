@@ -14,6 +14,7 @@ import re
 import sys
 from datetime import datetime
 
+import claude_client
 from config import CLAUDE_MODEL, OUT_DIR, STATIONS
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
@@ -39,7 +40,11 @@ _utf8_stdout()
 SYSTEM = """You draft disaster alerts for Nepal for a human official to review. Use ONLY the facts given.
 Never add numbers, times, places, phone numbers or claims that are not in the facts.
 Plain language, short (each message under 320 characters), calm and specific: what, where, when, what to do.
-Say the uncertainty honestly. Nepali must be natural Devanagari Nepali, not a word-for-word translation.
+Say the uncertainty honestly. Nepali must be natural, standard Nepali (not Hindi), short sentences:
+- spell बाढी (never बाढ़), भोटेकोशी (never भोटेकोसी); no nukta letters (ड़ ढ़ क़ ज़ फ़)
+- negative commands: "पार नगर्नुहोस्", "नदीमा नपस्नुहोस्"; say "अग्लो ठाउँ", not "उच्च ठाउँ"
+- use the Nepali place names given in the facts exactly
+- tone example: "तुरुन्तै नदी किनारबाट टाढा अग्लो ठाउँमा जानुहोस्। पुल पार नगर्नुहोस्।"
 End both messages by noting it is a draft awaiting official confirmation. Call write_alert once."""
 
 TOOL = {"name": "write_alert", "description": "Return the alert draft.",
@@ -63,9 +68,11 @@ def load(name):
 def facts_surge():
     d = load("surge_eta.json")
     nxt = [r for r in d["rows"] if r["warning_min"] > 0][:4]
-    return {"type": "surge", "river": "Bhotekoshi-Trishuli", "detected_at": d["detected_at"],
+    return {"type": "surge", "river": "Bhotekoshi-Trishuli", "river_ne": "भोटेकोशी-त्रिशूली",
+            "detected_at": d["detected_at"], "detected_at_ne": NE_PLACES.get(d["detected_at"], d["detected_at"]),
             "detected_time": d["time"],
-            "expected": [{"place": r["place"], "eta": r["eta"], "minutes_from_now": r["warning_min"]} for r in nxt],
+            "expected": [{"place": r["place"], "place_ne": NE_PLACES.get(r["place"], r["place"]), "eta": r["eta"],
+                          "minutes_from_now": r["warning_min"]} for r in nxt],
             "basis": "arrival times re-use how fast the 26 Aug 2026 surge travelled; they are estimates"}
 
 
@@ -141,9 +148,9 @@ def claude_draft(f, client=None):
         client = anthropic.Anthropic()
     msg = "Facts (JSON):\n" + json.dumps(f, ensure_ascii=False, indent=1)
     for _ in range(2):
-        resp = client.messages.create(model=CLAUDE_MODEL, max_tokens=4000, system=SYSTEM, tools=[TOOL],
-                                      tool_choice={"type": "auto"},
-                                      messages=[{"role": "user", "content": msg}])
+        resp = claude_client.create(client, f"alert draft ({f['type']})", task="alert", max_tokens=8000, system=SYSTEM,
+                                    tools=[TOOL], tool_choice={"type": "auto"},
+                                    messages=[{"role": "user", "content": msg}])
         for b in resp.content:
             if b.type == "tool_use" and b.name == "write_alert":
                 return dict(b.input)
@@ -170,6 +177,23 @@ def _nums(text):
     return out
 
 
+HINDI_HINTS = [("\u095c", "ड़ is Hindi; Nepali uses ड"), ("\u095d", "ढ़ is Hindi; Nepali uses ढ (बाढी)"),
+               ("\u093c", "nukta (़) is Hindi spelling"), ("बाढ़", "Nepali: बाढी"), ("कोसी", "Nepali: कोशी"),
+               ("नहीं", "Hindi; Nepali: होइन / छैन"), (" और ", "Hindi; Nepali: र"), (" है", "Hindi; Nepali: छ"),
+               ("नपार गर्नु", "Nepali: पार नगर्नुहोस्"), ("नपसनु", "Nepali: नपस्नुहोस्")]
+
+
+def nepali_warnings(text):
+    """Cheap check for Hindi-style spellings in the Nepali text. A person still reads every word."""
+    text = f" {text or ''} "
+    seen, out = set(), []
+    for pat, why in HINDI_HINTS:
+        if pat in text and why not in seen:
+            seen.add(why)
+            out.append(why)
+    return out
+
+
 def unverified_numbers(draft, facts):
     known = _nums(json.dumps(facts, ensure_ascii=False))
     found = _nums(draft.get("english", "")) | _nums(draft.get("nepali", ""))
@@ -181,13 +205,21 @@ def review(draft, facts, flags, decision=None, reviewer="unknown", edits=None):
     print(f"\n=== DRAFT ({draft.get('severity')}) for {draft.get('audience')} ===")
     print("EN:", draft.get("english"))
     print("NE:", draft.get("nepali"))
+    if os.name == "nt":
+        print("    (The Windows console can't draw Nepali letters properly. Read it in the dashboard, Alerts tab.)")
     print("Uncertainty:", draft.get("uncertainty"))
     print("Numbers not found in source data:", flags if flags else "none")
+    ne_warn = nepali_warnings(draft.get("nepali"))
+    print("Nepali spelling to check:", "; ".join(ne_warn) if ne_warn else "none found (still read it)")
     if decision is None:
-        decision = input("\n[a]pprove / [e]dit / [r]eject ? ").strip().lower()[:1]
-        decision = {"a": "approve", "e": "edit", "r": "reject"}.get(decision, "reject")
-        if decision != "reject":
-            reviewer = input("Your name: ").strip() or reviewer
+        choice = ""
+        while choice not in ("a", "e", "r"):   # no silent default: Enter alone asks again
+            choice = input("\nType a (approve), e (edit) or r (reject), then Enter: ").strip().lower()[:1]
+        decision = {"a": "approve", "e": "edit", "r": "reject"}[choice]
+        name = ""
+        while not name:
+            name = input("Your name: ").strip()
+        reviewer = name
     final = dict(draft)
     if decision == "edit":
         edits = edits or {"english": input("New English (blank = keep): ").strip(),
@@ -196,10 +228,10 @@ def review(draft, facts, flags, decision=None, reviewer="unknown", edits=None):
         decision = "approve"
     reason = None
     if decision == "reject":
-        reason = (edits or {}).get("reason") or (input("Reason: ").strip() if sys.stdin.isatty() else "")
+        reason = (edits or {}).get("reason") or (input("Reason for rejecting: ").strip() if sys.stdin.isatty() else "")
     entry = {"time": datetime.now().isoformat(timespec="seconds"), "decision": decision,
              "reviewer": reviewer, "reason": reason, "facts": facts, "ai_draft": draft, "final": final,
-             "unverified_numbers": flags, "sent": False}
+             "unverified_numbers": flags, "nepali_warnings": nepali_warnings(final.get("nepali")), "sent": False}
     os.makedirs(OUT, exist_ok=True)
     with open(os.path.join(OUT, "alert_log.jsonl"), "a", encoding="utf-8") as fh:
         fh.write(json.dumps(entry, ensure_ascii=False) + "\n")
@@ -219,11 +251,13 @@ def main():
     a = ap.parse_args()
     facts = {"surge": facts_surge, "lake": facts_lake}.get(a.source, lambda: facts_forecast(a.station))()
     draft = None
-    if not a.mock:
+    if not a.mock and not claude_client.has_key():
+        print("No API key, so using the standard wording. (Add the key to .env to use Claude.)")
+    elif not a.mock:
         try:
             draft = claude_draft(facts)
         except Exception as e:  # no key, no network, API error -> template, and say so
-            print(f"Claude unavailable ({type(e).__name__}: {e}). Using template.")
+            print(f"Claude failed: {claude_client.explain(e)} Using the standard wording.")
     if draft is None:
         draft = template_draft(facts)
         draft["_source"] = "template"

@@ -18,6 +18,7 @@ from collections import Counter
 from difflib import SequenceMatcher
 from datetime import datetime
 
+import claude_client
 from config import CLAUDE_MODEL, OUT_DIR
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
@@ -107,9 +108,9 @@ def call_claude(client, batch):
     lines = "\n".join(f"<post id=\"{p['id']}\" source=\"{p['source']}\">{p['text']}</post>" for p in batch)
     msg = f"Triage these {len(batch)} posts:\n{lines}"
     for attempt in range(2):
-        resp = client.messages.create(model=CLAUDE_MODEL, max_tokens=8000, system=SYSTEM,
-                                      tools=[TOOL], tool_choice={"type": "auto"},
-                                      messages=[{"role": "user", "content": msg}])
+        resp = claude_client.create(client, f"triage {len(batch)} posts", task="triage", max_tokens=8000, system=SYSTEM,
+                                    tools=[TOOL], tool_choice={"type": "auto"},
+                                    messages=[{"role": "user", "content": msg}])
         for block in resp.content:
             if block.type == "tool_use" and block.name == "record_reports":
                 return block.input.get("reports", [])
@@ -128,6 +129,8 @@ def extract(posts, mock_path=None, cache_path=None):
     if mock_path:
         canned = {r["post_id"]: r for r in json.load(open(mock_path, encoding="utf-8"))}
         return [canned[p["id"]] for p in posts if p["id"] in canned]
+    if not claude_client.has_key():
+        raise SystemExit(claude_client.NO_KEY + " Or run with --mock.")
     import anthropic  # imported here so --mock works without the package
     client = anthropic.Anthropic()
     out = []
@@ -312,7 +315,12 @@ def main():
     ap.add_argument("--save-cache", nargs="?", const=os.path.join(ROOT, "data", "claude_cache.json"))
     a = ap.parse_args()
     posts = load_posts(a.input)
-    raw = extract(posts, mock_path=a.mock, cache_path=a.save_cache)
+    try:
+        raw = extract(posts, mock_path=a.mock, cache_path=a.save_cache)
+    except SystemExit:
+        raise
+    except Exception as e:  # API problems: one clear line instead of a traceback
+        raise SystemExit(f"Claude failed: {claude_client.explain(e)} Or run with --mock.")
     reports = attach(posts, raw)
     q = build_queues(reports)
     os.makedirs(OUT_DIR, exist_ok=True)

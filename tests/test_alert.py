@@ -42,7 +42,9 @@ print("number check OK")
 
 class FakeMsgs:
     def create(self, **kw):
-        assert kw["model"] == da.CLAUDE_MODEL and "temperature" not in kw
+        from config import TASKS
+        assert kw["model"] == TASKS["alert"]["model"] and "temperature" not in kw
+        assert kw["output_config"] == {"effort": TASKS["alert"]["effort"]}
         return NS(content=[NS(type="thinking", thinking="."), NS(type="tool_use", name="write_alert",
                   input={"severity": "evacuate", "audience": "x", "english": "Betrawati ~09:20",
                          "nepali": "बेत्रावती ~09:20", "uncertainty": "est."})])
@@ -54,7 +56,23 @@ e = da.review(da.template_draft(f), f, [], decision="reject", reviewer="t", edit
 assert e["decision"] == "reject" and e["reason"] == "test"
 e = da.review(da.template_draft(f), f, [], decision="edit", reviewer="t", edits={"english": "edited", "nepali": ""})
 assert e["decision"] == "approve" and e["final"]["english"] == "edited" and e["final"]["nepali"] == e["ai_draft"]["nepali"]
-print("review paths OK")
+import builtins
+answers = iter(["r", "Tester", "wrong place"])
+_inp = builtins.input; builtins.input = lambda prompt="": next(answers)
+e = da.review(da.template_draft(f), f, [])
+builtins.input = _inp
+assert e["decision"] == "reject" and e["reviewer"] == "Tester", e["reviewer"]
+answers = iter(["", "x", "a", "", "Tester"])                     # Enter alone and junk are asked again
+builtins.input = lambda prompt="": next(answers)
+e = da.review(da.template_draft(f), f, [])
+builtins.input = _inp
+assert e["decision"] == "approve" and e["reviewer"] == "Tester", (e["decision"], e["reviewer"])
+print("review paths OK (no silent default, name required)")
+w = da.nepali_warnings("बाढ़ चेतावनी - भोटेकोसी। नदी नपार गर्नुहोस् वा नपसनुहोस्।")
+assert any("बाढी" in x for x in w) and any("कोशी" in x for x in w) and any("पार नगर्नुहोस्" in x for x in w), w
+assert da.nepali_warnings(da.template_draft(f)["nepali"]) == []
+ff = da.facts_surge(); assert ff["river_ne"] == "भोटेकोशी-त्रिशूली" and all("place_ne" in x for x in ff["expected"])
+print("Nepali check + Nepali names in facts OK")
 for n in ("alert_log.jsonl", "prediction_trishuli_betrawati.json", "lakes_summary.json", "surge_eta.json"):
     p = os.path.join(out, n)
     if os.path.exists(p): os.remove(p)

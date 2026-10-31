@@ -8,8 +8,9 @@ env = dict(os.environ); env.pop("ANTHROPIC_API_KEY", None)
 r = subprocess.run([sys.executable, os.path.join(root, "doctor.py"), "--claude"], cwd=root, env=env,
                    capture_output=True, text=True, encoding="utf-8")
 assert r.returncode == 0, r.stderr
-assert "all 31 project files present" in r.stdout, r.stdout
-assert "Packages:" in r.stdout and "Next steps:" in r.stdout and "ANTHROPIC_API_KEY is not set" in r.stdout, r.stdout
+assert "all 34 project files present" in r.stdout, r.stdout
+assert "Sajag build" in r.stdout
+assert "Packages:" in r.stdout and "Next steps:" in r.stdout and "No API key" in r.stdout, r.stdout
 print("doctor runs OK")
 
 import doctor
@@ -25,6 +26,7 @@ def fake_sdk(exc=None, text="OK"):
 cases = [(None, "Claude answered 'OK'"),
          (type("AuthenticationError", (Exception,), {})("Error code: 401 invalid x-api-key"), "key was rejected"),
          (type("BadRequestError", (Exception,), {})("Your credit balance is too low"), "Buy credits"),
+         (TypeError("Could not resolve authentication method. Expected one of api_key"), ".env"),
          (type("NotFoundError", (Exception,), {})("Error code: 404 model not found"), "CLAUDE_MODEL"),
          (type("APIConnectionError", (Exception,), {})("Connection error."), "Wi-Fi")]
 for exc, expect in cases:

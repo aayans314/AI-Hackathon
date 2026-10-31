@@ -33,7 +33,8 @@ Sources and their reliability: [docs/SOURCES.md](docs/SOURCES.md).
     python -m pip install -r requirements.txt
     python tests/run_all.py                    # offline, ends with ALL TESTS PASSED
     python doctor.py                           # what's ready, what to run next
-    $env:ANTHROPIC_API_KEY="sk-ant-..."        # optional; without it Claude steps use template / saved answers
+    Set-Content -Path .env -Value 'ANTHROPIC_API_KEY=sk-ant-...' -Encoding ascii   # once; .env is gitignored
+                                               # (or per window: $env:ANTHROPIC_API_KEY="sk-ant-...")
     python doctor.py --claude                  # one tiny real call proves the key works
     python -m streamlit run app.py             # the dashboard (works even if "streamlit" is not on PATH)
 
@@ -78,12 +79,26 @@ Every script writes to `outputs/`. Tests write to a temp folder instead (`SAJAG_
   east end. Published trajectory: 1.35 km² in 2013, about +10% from 2016 to 2024, so 2023/2026 are
   about 5% high. Update this line after the review.
 - Surge replay: Betrawati had 40 minutes, Trishuli Bazar about an hour, Devghat 6 h 40 min.
+- Live Claude (Haiku 5.5, low effort): triage of 18 posts $0.0020, alert draft $0.0005. First live
+  alert used Hindi spellings (बाढ़, भोटेकोसी) and a wrong negative; caught on review.
+
+## Cost (Claude)
+
+- One door to Claude: `claude_client.py`. Model and effort per job in `config.TASKS`:
+  triage = Haiku 5.5 (medium effort), alert wording = Sonnet 5.5 (medium, better Nepali), setup check =
+  Haiku (low). Prices per million tokens: Haiku $0.10 / $0.50, Sonnet $2 / $10 (input / output).
+- Hard cap `CLAUDE_BUDGET_USD = 1.00`. Each call prints its model and cost; ledger in `data/claude_usage.json`.
+- Measured: triage of 18 posts $0.0020 (Haiku, low effort), alert draft $0.0005 (Haiku). Expect a few
+  cents per Sonnet alert draft.
+- API credits are prepaid: with auto-reload off in the Console, you can never spend more than you bought.
 
 ## Safeguards
 
 - Nothing is ever sent automatically. Alerts need a named person to approve; every decision is logged
   with the AI draft, the final text and the facts the AI was given (`outputs/alert_log.jsonl`).
 - Number check: any number or time in an alert that is not in the source data is flagged (Nepali digits too).
+- Nepali check: Hindi-style spellings (बाढ़, कोसी, nukta letters, wrong negative forms) are flagged;
+  Claude gets the Nepali place names and style rules. A Nepali speaker still reads every word.
 - Posts are treated as untrusted data; embedded instructions are ignored and flagged.
 - Posts the model skips go to manual review, never silently dropped. Rumors go to a "verify first" queue.
 - Lake outlines: auto flags are suggestions; only human-accepted (or unflagged) scenes enter the trend.
@@ -110,6 +125,7 @@ More: [docs/RESPONSIBLE_AI.md](docs/RESPONSIBLE_AI.md).
     predict_now.py     live risk for one station
     ndwi_lakes.py      Sentinel-2 lake mapping, QA flags, human review, ranking
     surge_eta.py       arrival times from observed 26 Aug 2026 timeline, silent-gauge alarm
+    claude_client.py   the only door to Claude: model/effort per job, spending cap, cost ledger
     social_parser.py   Claude triage: extract, validate, dedupe, rank, rumor queue, offer matching
     draft_alert.py     Claude alert drafting (EN + NE), number check, approve / edit / reject log
     app.py             Streamlit dashboard over all of the above

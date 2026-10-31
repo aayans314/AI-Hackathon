@@ -145,6 +145,48 @@
 - `streamlit` not recognized: Windows Store Python puts scripts off PATH. All docs now use
   `python -m streamlit run app.py` and `python -m pip ...`.
 
+## ~03:31 — Frontend rewrite + cost guard
+- Feedback: UI read like it was written for the developer. Rewrote app.py for officials/dispatchers:
+  question headings, status lights, river chart with danger line, surge progress bars, triage cards,
+  message preview (Nepali first), tech notes collapsed, short plain copy, Nepali tab names.
+  New: "Team sent" logs dispatch decisions with a name. Markdown escaped (tildes struck through times).
+- claude_client.py: every call = haiku-5-5 (cheapest), effort low, thinking off, $0.25 hard cap,
+  per-call cost printed + ledger. Retry with defaults if a 400 rejects the cheap settings.
+- Tests rewritten/added; all pass (cp1252 + UTF-8); outputs/ and data/ untouched.
+
+## ~03:42 — No-key crash fixed + .env support
+- Laptop: key not set in that PowerShell window -> social_parser crashed with an SDK TypeError traceback.
+- Fix: parser fails fast with one line saying how to add the key; draft_alert says "standard wording";
+  one shared claude_client.explain() for every API error (no key, bad key, no credits, model, rate, network).
+- .env support (gitignored): ANTHROPIC_API_KEY loaded once for every script and the dashboard;
+  window value wins; handles UTF-8, BOM, UTF-16 (PowerShell 5 Out-File). Tests never load it.
+- Garbled EN line in the laptop paste ("Brrtekoshi ... Reason: tion.") is not from the code
+  (template is fixed and tested; NE intact): likely type-ahead/copy artifact. Watch for it.
+
+## ~04:18 — Laptop was still running the old code
+- doctor said "33 files" and printed the old no-key text: the new sync zip wasn't the one extracted
+  (likely saved as "sajag_sync (1).zip"). .env was fine; old config.py doesn't read .env.
+- Added BUILD stamp (config.py), shown by doctor.py and the dashboard sidebar.
+- "Garbage in words": the Windows console can't shape Devanagari; the bytes are correct (paste shows
+  perfect Nepali). draft_alert now says to read Nepali in the dashboard.
+- Reject at the prompt now asks for a name (was logging "unknown").
+- doctor detects a .env with no ANTHROPIC_API_KEY line; loader accepts $env:/export/set prefixes.
+
+## ~04:32 — First live Claude runs (laptop)
+- doctor ping OK. Triage 18 posts: 2553 in + 3583 out = $0.0020, 7 action items, rumors/injection
+  handled, cache saved. Alert draft: 931 in + 884 out = $0.0005. Total $0.0026 of $0.25.
+- Alert logged as REJECT by "a": Enter at the prompt silently meant reject, then "a" went into the
+  name. Fix: prompt repeats until a/e/r; name required.
+- Claude's Nepali had Hindi spellings (बाढ़, भोटेकोसी), wrong negative ("नपार गर्नुहोस्"),
+  "नपसनुहोस्", stiff "उच्च ठाउँ". Fix: Nepali names in facts, style rules in prompt,
+  nepali_warnings() flags Hindi-style spellings in CLI + dashboard + log. Tests added. PASS.
+
+## ~04:41 — Budget raised for accuracy
+- Spending OK up to ~$1. Per-job settings (config.TASKS): triage Haiku 5.5 medium + adaptive thinking;
+  alerts Sonnet 5.5 medium (Nepali quality); setup ping Haiku low, thinking off. Cap $1.00.
+- Ledger now records model per call and prices each model separately; unknown model priced high.
+- No more zips: changed files sent one by one with their paths.
+
 ## NEXT (you)
 1. API key -> `python doctor.py --claude`.
 2. `python social_parser.py --input data/sample_posts_SYNTHETIC.json --save-cache` (live, saves answers).

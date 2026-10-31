@@ -5,7 +5,9 @@ try:
 except (AttributeError, ValueError):
     pass
 tmp_out = tempfile.mkdtemp(prefix="sajag_test_out_")   # tests never touch ./outputs
-env = dict(os.environ, PYTHONIOENCODING="utf-8", SAJAG_OUT=tmp_out)
+env = dict(os.environ, PYTHONIOENCODING="utf-8", SAJAG_OUT=tmp_out,
+           SAJAG_USAGE=os.path.join(tmp_out, "claude_usage.json"), SAJAG_NO_DOTENV="1")
+env.pop("ANTHROPIC_API_KEY", None)   # tests are offline: no real Claude calls, no cost
 here = os.path.dirname(os.path.abspath(__file__)); root = os.path.join(here, "..")
 steps = [[sys.executable, os.path.join(here, "make_synthetic_series.py")],
          [sys.executable, os.path.join(root, "train_forecast.py"), "--station", "_synthetic_test"],
@@ -16,6 +18,8 @@ steps = [[sys.executable, os.path.join(here, "make_synthetic_series.py")],
          [sys.executable, os.path.join(here, "test_alert.py")],
          [sys.executable, os.path.join(here, "test_app.py")],
          [sys.executable, os.path.join(here, "test_doctor.py")],
+         [sys.executable, os.path.join(here, "test_claude_client.py")],
+         [sys.executable, os.path.join(here, "test_keys.py")],
          [sys.executable, os.path.join(root, "social_parser.py"), "--input",
           os.path.join(root, "data", "sample_posts_SYNTHETIC.json"), "--mock"]]
 missing = [s[1] for s in steps if not os.path.exists(s[1])]

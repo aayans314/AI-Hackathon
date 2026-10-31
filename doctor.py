@@ -10,7 +10,7 @@ import importlib
 import os
 import sys
 
-from config import CLAUDE_MODEL, OUT_DIR, ROOT, STATIONS
+from config import BUILD, CLAUDE_MODEL, OUT_DIR, ROOT, STATIONS
 
 PROJECT_FILES = ["app.py", "config.py", "doctor.py", "draft_alert.py", "features.py", "fetch_data.py",
                  "ndwi_lakes.py", "predict_now.py", "social_parser.py", "surge_eta.py", "train_forecast.py",
@@ -19,7 +19,8 @@ PROJECT_FILES = ["app.py", "config.py", "doctor.py", "draft_alert.py", "features
                  "data/sample_posts_SYNTHETIC.json", "data/mock_responses_SYNTHETIC.json",
                  "tests/_testenv.py", "tests/run_all.py", "tests/make_synthetic_series.py", "tests/test_offline.py",
                  "tests/test_parser.py", "tests/test_ndwi.py", "tests/test_surge.py", "tests/test_alert.py",
-                 "tests/test_app.py", "tests/test_doctor.py"]
+                 "tests/test_app.py", "tests/test_doctor.py",
+                 "claude_client.py", "tests/test_claude_client.py", "tests/test_keys.py"]
 
 PACKAGES = [("requests", "requests"), ("pandas", "pandas"), ("numpy", "numpy"), ("sklearn", "scikit-learn"),
             ("joblib", "joblib"), ("matplotlib", "matplotlib"), ("scipy", "scipy"), ("tifffile", "tifffile"),
@@ -89,49 +90,52 @@ def check_files():
 def claude_ping():
     """One tiny real call. Returns (ok, message)."""
     if not os.environ.get("ANTHROPIC_API_KEY"):
-        return False, ("ANTHROPIC_API_KEY is not set. PowerShell: $env:ANTHROPIC_API_KEY=\"sk-ant-...\" "
-                       "(Mac/Linux: export ANTHROPIC_API_KEY=sk-ant-...), in the same window you run Python from.")
+        import claude_client
+        env_file = os.path.join(ROOT, ".env")
+        if os.path.exists(env_file):
+            return False, (".env exists but has no ANTHROPIC_API_KEY line. It must be exactly: "
+                           "ANTHROPIC_API_KEY=sk-ant-...  (no spaces, no quotes needed)")
+        return False, claude_client.NO_KEY
     try:
         import anthropic
     except ImportError:
         return False, "anthropic package missing: pip install anthropic"
     try:
-        r = anthropic.Anthropic().messages.create(model=CLAUDE_MODEL, max_tokens=512,  # room for adaptive thinking
-                                                  messages=[{"role": "user", "content": "Reply with the word OK."}])
+        import claude_client
+        r = claude_client.create(anthropic.Anthropic(), "doctor ping", task="ping", max_tokens=512,
+                                 messages=[{"role": "user", "content": "Reply with the word OK."}])
         text = "".join(getattr(b, "text", "") for b in r.content).strip()
         u = getattr(r, "usage", None)
         said = f"Claude answered '{text[:40]}'" if text else "Call succeeded (reply used its token budget thinking)"
         return True, f"{said} using {CLAUDE_MODEL}" + (
             f" ({u.input_tokens} in / {u.output_tokens} out tokens)" if u else "")
     except Exception as e:  # map the common failures to a fix
-        name, msg = type(e).__name__, str(e)
-        low = msg.lower()
-        if "authentication" in name.lower() or "401" in msg:
-            fix = "The key was rejected. Copy it again from platform.claude.com -> Settings -> API keys."
-        elif "credit" in low or "billing" in low or "balance" in low:
-            fix = "No API credits. Buy credits in the Console: Settings -> Billing -> Buy credits."
-        elif "notfound" in name.lower() or "404" in msg or ("model" in low and "not" in low):
-            fix = f"Model '{CLAUDE_MODEL}' not available to this key. Check config.py CLAUDE_MODEL."
-        elif "ratelimit" in name.lower() or "429" in msg:
-            fix = "Rate limited. Wait a minute and retry."
-        elif "connection" in name.lower() or "timeout" in name.lower():
-            fix = "Could not reach the API. Check the Wi-Fi."
-        else:
-            fix = "Unexpected error; paste this message."
-        return False, f"{name}: {msg[:300]}\n  -> {fix}"
+        import claude_client
+        return False, f"{type(e).__name__}: {str(e)[:200]}\n  -> {claude_client.explain(e)}"
 
 
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--claude", action="store_true", help="make one tiny real API call")
     a = ap.parse_args()
+    print(f"Sajag build {BUILD}")
     print(f"Python {sys.version.split()[0]} {'ok' if sys.version_info >= (3, 10) else '(need 3.10+ for anthropic)'}")
     print(f"Outputs folder: {OUT_DIR}")
     print("\nProject files:")
     missing_files = check_project()
     print("\nPackages:")
     missing = check_packages()
-    print(f"\nAPI key: {'set' if os.environ.get('ANTHROPIC_API_KEY') else 'NOT set (Claude steps will use template / saved answers)'}")
+    src = os.environ.get("SAJAG_KEY_SOURCE", "this window")
+    print(f"\nAPI key: {('set (from ' + src + ')') if os.environ.get('ANTHROPIC_API_KEY') else 'NOT set (Claude steps will use template / saved answers)'}")
+    try:
+        import claude_client
+        from config import CLAUDE_BUDGET_USD
+        from config import TASKS
+        print(f"Claude spend so far: ${claude_client.spent():.4f} of ${CLAUDE_BUDGET_USD:.2f} cap")
+        print("Claude per job: " + ", ".join(f"{k} = {v['model'].replace('claude-', '')} ({v['effort']})"
+                                             for k, v in TASKS.items()))
+    except Exception:
+        pass
     print("\nData and outputs:")
     todo = check_files()
     if a.claude:
