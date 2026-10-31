@@ -84,6 +84,10 @@ h3 { font: 600 17px var(--head); margin: 0 0 12px; }
 .rchip.on { background: var(--river); color: #fff; border-color: var(--river); }
 .rchip.on span { color: rgba(255, 255, 255, .8); }
 .rchip:disabled { opacity: .45; cursor: not-allowed; }
+.rchip .dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 7px; vertical-align: 1px; background: #b8c4cc; }
+.rchip .dot.s-normal { background: #2b7a51; } .rchip .dot.s-watch { background: #e08a00; } .rchip .dot.s-danger { background: #c0392b; }
+.rchip.on .dot { box-shadow: 0 0 0 2px #fff; }
+.res-hero.watch { background: var(--amber); }
 
 /* status band (one bold element) */
 .band { border-radius: 18px; padding: 24px 26px 18px; color: #fff; background: var(--safe); box-shadow: var(--shadow); }

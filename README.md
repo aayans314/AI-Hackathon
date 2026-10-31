@@ -46,6 +46,23 @@ Sources and their reliability: [docs/SOURCES.md](docs/SOURCES.md).
   and a map with the flood moving down the river. Residents see an alert only after an official approves it.
 - Open the resident view in a second window with `http://localhost:8600/?as=resident`.
 
+## More rivers
+
+    python add_rivers.py                  # Bagmati, Narayani, Koshi, Karnali: probe, download, train, forecast
+    python add_rivers.py --only koshi_chatara
+
+Each river becomes clickable in the app (status dot: green normal, amber watch, red danger) with its own
+forecast band, its biggest past floods, and a map of Nepal with every station. Same data and caveats as the Trishuli (GloFAS modelled flow + ERA5 rain). The flood
+simulation, arrival times and map are for the Bhotekoshi–Trishuli only. Restart `server.py` afterwards.
+
+## Data sources (say these in the video)
+
+- River flow: GloFAS (Copernicus Emergency Management Service) via Open-Meteo, modelled, not gauge readings.
+- Rainfall: ERA5 reanalysis via Open-Meteo.
+- Glacial lakes: Sentinel-2 images from the Copernicus Browser.
+- 26 Aug 2026 timeline: Spotlight Nepal, Kathmandu Post, IRDR (docs/SOURCES.md).
+- Social media posts: simulated (made up for the demo).
+
 ## Flood simulation (for the demo)
 
 Start it from the official view (Start flood) or the terminal:
@@ -96,10 +113,10 @@ Every script writes to `outputs/`. Tests write to a temp folder instead (`SAJAG_
   danger-level crossings, median 2 days ahead. A simple "river already high" rule warned 26 of 30; the model's
   edge is about 20% fewer false alarms (11.7 vs 14.5 days per year). On 26 Aug 2026 the rain-driven data
   shows the river *falling*: rain models cannot see avalanche or glacial-lake floods.
-- Imja Tsho (human review pending): in the plot, the outlines that follow the whole shoreline are
-  2023 (1.69 km²) and 2026 (1.84 km²); in 2019, 2021 and 2025 ice at the calving front cuts off the
-  east end. Published trajectory: 1.35 km² in 2013, about +10% from 2016 to 2024, so 2023/2026 are
-  about 5% high. Update this line after the review.
+- Imja Tsho, checked by a person (2023 and 2026 accepted; 2019, 2021, 2025 rejected because ice or snow
+  broke the outline): 1.69 -> 1.84 km² (+9%). Published trajectory: 1.35 km² in 2013, about +10% from
+  2016 to 2024. The change is within our measurement uncertainty (NIR cut-off range), so it is consistent
+  with the published growth rather than proof of it.
 - Surge replay: Betrawati had 40 minutes, Trishuli Bazar about an hour, Devghat 6 h 40 min.
 - Live Claude (Haiku 5.5, low effort): triage of 18 posts $0.0020, alert draft $0.0005. First live
   alert used Hindi spellings (बाढ़, भोटेकोसी) and a wrong negative; caught on review.
@@ -155,6 +172,7 @@ More: [docs/RESPONSIBLE_AI.md](docs/RESPONSIBLE_AI.md).
     server.py          web app (standard library): resident + official views, JSON API, approve-and-send
     sim.py             flood simulation engine (fast clock, gauge, post waves, flood front)
     simulate.py        start / watch / status / reset the simulation from the terminal
+    add_rivers.py      add Bagmati, Narayani, Koshi, Karnali (probe, download, train, forecast)
     web/               the frontend: index.html, app.js, style.css (no build step, works offline)
     doctor.py          setup check + one-call API check
     tests/             offline tests (python tests/run_all.py)

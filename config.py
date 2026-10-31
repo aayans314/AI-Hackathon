@@ -1,7 +1,7 @@
 """Shared settings for Sajag. Edit station coordinates here."""
 import os
 
-BUILD = "2026-10-31 06:27"  # shown by doctor.py and the dashboard so you can tell which version is running
+BUILD = "2026-10-31 07:09"  # shown by doctor.py and the dashboard so you can tell which version is running
 ROOT = os.path.dirname(os.path.abspath(__file__))
 
 
@@ -43,6 +43,17 @@ STATIONS = {
     "karnali_chisapani":  {"name": "Karnali @ Chisapani",  "lat": 28.64, "lon": 81.29},
 }
 
+# Points checked by add_rivers.py (probe picks the grid cell on the main river) override the defaults above.
+_POINTS = os.path.join(os.environ.get("SAJAG_DATA") or os.path.join(ROOT, "data"), "station_points.json")
+if os.path.exists(_POINTS):
+    try:
+        import json as _json
+        for _k, _v in _json.load(open(_POINTS, encoding="utf-8")).items():
+            if _k in STATIONS:
+                STATIONS[_k].update(lat=float(_v["lat"]), lon=float(_v["lon"]))
+    except (ValueError, KeyError, OSError):
+        pass
+
 # Rainfall = average of 5 points around the station (ERA5 grid is ~0.25 deg).
 RAIN_OFFSETS = [(0.0, 0.0), (0.25, 0.0), (-0.25, 0.0), (0.0, 0.25), (0.0, -0.25)]
 
@@ -68,14 +79,15 @@ TASKS = {
     "ping": {"model": "claude-haiku-5-5", "effort": "low", "thinking": "disabled"},
 }
 CLAUDE_BUDGET_USD = 1.00   # hard cap on total spend recorded by this project; change it here
-# Rivers shown in the app. Only active ones have data; the rest are greyed out.
+# Rivers shown in the app. A river becomes clickable once its station has a trained model
+# (python add_rivers.py). The flood simulation, arrival times and map are for the Bhotekoshi-Trishuli only.
 RIVERS = [
     {"id": "bhotekoshi_trishuli", "name": "Bhotekoshi–Trishuli", "ne": "भोटेकोशी–त्रिशूली", "active": True,
      "station": "trishuli_betrawati"},
-    {"id": "bagmati", "name": "Bagmati", "ne": "बागमती", "active": False},
-    {"id": "narayani", "name": "Narayani", "ne": "नारायणी", "active": False},
-    {"id": "koshi", "name": "Koshi", "ne": "कोशी", "active": False},
-    {"id": "karnali", "name": "Karnali", "ne": "कर्णाली", "active": False},
+    {"id": "bagmati", "name": "Bagmati", "ne": "बागमती", "active": False, "station": "bagmati_kathmandu"},
+    {"id": "narayani", "name": "Narayani", "ne": "नारायणी", "active": False, "station": "narayani_devghat"},
+    {"id": "koshi", "name": "Koshi", "ne": "कोशी", "active": False, "station": "koshi_chatara"},
+    {"id": "karnali", "name": "Karnali", "ne": "कर्णाली", "active": False, "station": "karnali_chisapani"},
 ]
 
 # Flood simulation (demo). Clock starts 08:30; 1 simulated minute = this many real seconds.

@@ -226,6 +226,34 @@
   Fixed from screenshots: clipped map labels, tile seams, toasts overlapping, colours, feed order, etc.
 - Tests: test_server (whole demo), test_sim (incl. Claude failing mid-run). All pass, cp1252 + UTF-8.
 
+## ~06:27 — test_doctor failed on the laptop (.env present)
+- Real runs read .env fine ("API key: set (from .env)"). Tests skip .env on purpose (SAJAG_NO_DOTENV), but
+  doctor then said ".env has no key line" because the file existed -> wrong message -> test failed.
+  Fix: test mode says so; malformed vs empty-value .env reported separately; test copy skips .env/TIFFs/git.
+  Verified with a .env containing a key: full suite passes, no real Claude calls.
+
+## ~06:35 — Imja reviewed on the laptop
+- Accepted 2023-10-09 (1.687) and 2026-10-03 (1.842); rejected 2019, 2021, 2025. Trend +3.1%/yr (2 scenes),
+  human-reviewed; change within cut-off sensitivity -> say "consistent with published growth". README updated.
+
+## ~06:55 — More rivers
+- add_rivers.py: per station, probe 3x3 grid (pick the wettest cell = main river, skip if < 5 m3/s), save to
+  data/station_points.json (config applies it), then fetch_data -> train_forecast -> predict_now; summary table.
+- Server: river is clickable once its model exists; status per river (normal/watch/danger/nodata; Bhotekoshi
+  turns danger during the simulation). Residents get status words only, no numbers.
+- App: status dots on river chips; selecting a river shows its own forecast band; arrival times, map and
+  simulation stay Bhotekoshi-only. Resident: other rivers show their status in English and Nepali.
+- Tests: test_rivers (probe pick, saved point used by config), test_server extended (2nd river). Rendered: no errors.
+
+## ~07:09 — Maps and past floods for the other rivers
+- Laptop: Bagmati added (probe picked 27.61, 85.24, mean 31 m3/s, ~6 km below Chobhar); Narayani hit
+  connection resets from Open-Meteo (retry later with --only).
+- Other rivers now show "Biggest past floods" (top 5 annual peaks from the downloaded GloFAS series, red if
+  above the danger level) and a map of Nepal (approximate outline, all stations, status colours, selected one
+  ringed). Residents get the same map. No arrival times for other rivers: no observed flood timing to base
+  them on (Bhotekoshi has 26 Aug 2026).
+- Server caches river CSVs by file time (page refreshes every 1.5-5 s). Tests: peaks + station positions.
+
 ## Handover (if another agent continues)
 - Run: `python server.py`; official passcode printed in the server window. `python tests/run_all.py` must pass.
 - Layout: README "Layout". Design notes: docs/ARCHITECTURE.md. Facts and sources: docs/SOURCES.md.

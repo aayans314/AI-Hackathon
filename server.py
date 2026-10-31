@@ -61,20 +61,59 @@ def run_script(args):
 
 
 # ---------- data for the official view ----------
-def forecast_state():
-    k = next((r["station"] for r in RIVERS if r["active"] and os.path.exists(out(f"model_{r['station']}.joblib"))), None)
-    if not k:
+_CSV = {}   # path -> (mtime, DataFrame): river files are read once, not on every page refresh
+
+
+def river_csv(k):
+    path = os.path.join(DATA_DIR, f"{k}.csv")
+    if not os.path.exists(path):
+        return None
+    mt = os.path.getmtime(path)
+    if path not in _CSV or _CSV[path][0] != mt:
+        df = pd.read_csv(path, parse_dates=["date"]).dropna(subset=["discharge"])
+        _CSV[path] = (mt, df)
+    return _CSV[path][1]
+
+
+def forecast_state(k=None):
+    """River forecast for one station (default: the Bhotekoshi-Trishuli station)."""
+    k = k or RIVERS[0]["station"]
+    if not os.path.exists(out(f"model_{k}.joblib")):
         return None
     pred = read_json(out(f"prediction_{k}.json"))
     m = read_json(out(f"metrics_{k}.json")) or {}
-    hist = []
-    csv = os.path.join(DATA_DIR, f"{k}.csv")
-    if os.path.exists(csv):
-        h = pd.read_csv(csv, parse_dates=["date"]).dropna(subset=["discharge"]).tail(120)
+    hist, peaks, span = [], [], None
+    df = river_csv(k)
+    if df is not None and len(df):
+        h = df.tail(120)
         hist = [{"d": d.strftime("%Y-%m-%d"), "q": round(float(q), 1)} for d, q in zip(h["date"], h["discharge"])]
+        yearly = df.loc[df.groupby(df["date"].dt.year)["discharge"].idxmax()]          # biggest flow each year
+        top = yearly.sort_values("discharge", ascending=False).head(5)
+        peaks = [{"date": d.strftime("%Y-%m-%d"), "q": round(float(q))} for d, q in zip(top["date"], top["discharge"])]
+        span = [int(df["date"].dt.year.min()), int(df["date"].dt.year.max())]
     ev = m.get("model_events") or {}
     return {"station": k, "name": STATIONS[k]["name"].replace(" @ ", " at "), "prediction": pred, "history": hist,
-            "caught": ev.get("warned"), "of": ev.get("total")}
+            "peaks": peaks, "years": span, "caught": ev.get("warned"), "of": ev.get("total")}
+
+
+STATUS = {"NORMAL": "normal", "WARN": "watch", "ABOVE_DANGER_NOW": "danger"}
+
+
+def rivers_view():
+    """Every river: clickable once its station has a model; status from today's forecast (or the simulation)."""
+    view = []
+    for i, r in enumerate(RIVERS):
+        st = r.get("station")
+        has_model = bool(st) and os.path.exists(out(f"model_{st}.joblib"))
+        pred = read_json(out(f"prediction_{st}.json")) if has_model else None
+        status = STATUS.get((pred or {}).get("status"), "nodata" if not has_model else "normal")
+        if i == 0 and SIM.running and SIM.detected:
+            status = "danger"
+        pt = STATIONS.get(st, {})
+        view.append({"id": r["id"], "name": r["name"], "ne": r["ne"], "station": st,
+                     "place": pt.get("name", "").split(" @ ")[-1], "lat": pt.get("lat"), "lon": pt.get("lon"),
+                     "active": bool(r["active"] or has_model), "status": status})
+    return view
 
 
 def lakes_state():
@@ -161,7 +200,9 @@ def admin_state(session):
         last = read_json(out("triage.json"))
         tri = triage_view(last["queues"], len(last["reports"]), "example posts") if last else None
     return {"name": session["name"], "build": BUILD, "spend": round(claude_client.spent(), 4), "cap": CLAUDE_BUDGET_USD,
-            "has_key": claude_client.has_key(), "rivers": RIVERS, "forecast": forecast_state(), "lakes": lakes_state(),
+            "has_key": claude_client.has_key(), "rivers": rivers_view(), "forecast": forecast_state(),
+            "forecasts": {r["id"]: forecast_state(r["station"]) for r in rivers_view() if r["active"] and r["station"]},
+            "lakes": lakes_state(),
             "sim": sv, "replay": None if sv.get("running") else (read_json(out("surge_eta.json")) or default_replay()),
             "places": [p for p, _, _ in se.CHECKPOINTS], "triage": tri, "alerts": alert_log(),
             "dispatched": dispatched(), "published": current_alert(), "map": simulation.map_points(),
@@ -174,7 +215,7 @@ def public_state():
     towns, front = [], None
     if alert and sv.get("running"):
         towns, front = sv["towns"], sv["front_km"]
-    return {"rivers": [{k: r[k] for k in ("id", "name", "ne", "active")} for r in RIVERS],
+    return {"rivers": [{k: r[k] for k in ("id", "name", "ne", "active", "status", "place", "lat", "lon")} for r in rivers_view()],
             "simulation": bool(sv.get("running")), "clock": sv.get("clock"),
             "alert": {k: alert[k] for k in ("nepali", "english", "severity", "sent_at", "sim_clock")} if alert else None,
             "towns": towns, "front_km": front, "map": simulation.map_points()}
@@ -326,14 +367,14 @@ def do_decide(body, session):
 
 
 def do_refresh(body, session):
-    k = body.get("station") or next(iter(STATIONS))
+    k = body.get("station") or RIVERS[0]["station"]
     if k not in STATIONS:
         raise ApiError("Unknown station.")
     code, log = run_script(["predict_now.py", "--station", k])
     if code != 0:
         last = log.strip().splitlines()[-1] if log.strip() else ""
         raise ApiError(f"Couldn't refresh: {last}", 502)
-    return {"forecast": forecast_state()}
+    return {"forecast": forecast_state(k)}
 
 
 OPEN_POST = {"/api/login": do_login}

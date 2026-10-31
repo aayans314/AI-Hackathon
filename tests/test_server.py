@@ -30,6 +30,16 @@ json.dump({"ranking": [{"lake": "imja", "first": "2023-10-09", "last": "2026-10-
                         "trend_pct_per_year": 3.0, "human_reviewed": True}], "scenes": scenes},
           open(os.path.join(OUT, "lakes_summary.json"), "w"))
 
+# a second river with a model -> it becomes clickable with its own status
+open(os.path.join(OUT, "model_koshi_chatara.joblib"), "w").write("x")
+json.dump({"date": "2026-10-30", "discharge_m3s": 2100.0, "danger_level_m3s": 4800.0, "horizon_days": 3, "status": "WARN",
+           "probability": 0.31, "alert_threshold": 0.05, "warn": True, "station": "Koshi @ Chatara", "rain_last_3d_mm": 80.0,
+           "rain_last_7d_mm": 90.0, "change_1d_pct_of_danger": 4.0}, open(os.path.join(OUT, "prediction_koshi_chatara.json"), "w"))
+kd = pd.date_range("2016-01-01", "2026-10-30", freq="D")
+kq = np.full(len(kd), 900.0)
+for day, q in (("2017-08-13", 5200.0), ("2017-08-20", 5100.0), ("2019-07-12", 4300.0), ("2024-09-28", 6100.0)):
+    kq[kd.get_loc(pd.Timestamp(day))] = q
+pd.DataFrame({"date": kd, "discharge": kq, "rain_mm": 1.0}).to_csv(os.path.join(data_dir, "koshi_chatara.csv"), index=False)
 import config; config.ADMIN_PASSCODE = "test-pass"
 import server
 server.ADMIN_PASSCODE = "test-pass"
@@ -61,11 +71,19 @@ assert call("/api/sim/start", {}, 401, token=False)
 TOKEN = call("/api/login", {"name": "Aayan", "passcode": "test-pass"})["token"]
 st = call("/api/admin/state")
 assert st["name"] == "Aayan" and st["forecast"]["prediction"]["status"] == "NORMAL" and st["forecast"]["caught"] == 25
-assert [r["id"] for r in st["rivers"] if r["active"]] == ["bhotekoshi_trishuli"] and not st["sim"]["running"]
+assert [r["id"] for r in st["rivers"] if r["active"]] == ["bhotekoshi_trishuli", "koshi"] and not st["sim"]["running"]
+assert {r["id"]: r["status"] for r in st["rivers"]} == {"bhotekoshi_trishuli": "normal", "bagmati": "nodata", "narayani": "nodata",
+                                                        "koshi": "watch", "karnali": "nodata"}
+assert st["forecasts"]["koshi"]["prediction"]["status"] == "WARN" and st["forecasts"]["koshi"]["name"] == "Koshi at Chatara"
+pk = st["forecasts"]["koshi"]["peaks"]   # biggest flow of each year, top 5; 2017 counted once
+assert [p["date"] for p in pk[:3]] == ["2024-09-28", "2017-08-13", "2019-07-12"] and pk[0]["q"] == 6100 and len(pk) == 5, pk
+assert st["forecasts"]["koshi"]["years"] == [2016, 2026]
+kr = next(r for r in st["rivers"] if r["id"] == "koshi"); assert kr["place"] == "Chatara" and kr["lat"] == config.STATIONS["koshi_chatara"]["lat"]
 lake = st["lakes"][0]
 assert [x["date"] for x in lake["featured"]] == ["2023-10-09", "2026-10-03"] and lake["featured"][0]["url"].startswith("/out/lakes/")
 assert [x["date"] for x in lake["others"]] == ["2019-10-05"]
 pub = call("/api/public/state", token=False)
+assert {r["id"]: r["status"] for r in pub["rivers"]}["koshi"] == "watch" and "2100" not in json.dumps(pub)   # status, no numbers
 assert pub["alert"] is None and pub["simulation"] is False and "spend" not in pub and "Aayan" not in json.dumps(pub)
 print("logins, official-only data, featured satellite years, resident sees no alert OK")
 
@@ -90,6 +108,7 @@ assert "No surge" in call("/api/alert/draft", {"source": "surge"}, 400)["error"]
 time.sleep(1.2)                                                                          # past 08:40 + gauge silence
 st = call("/api/admin/state"); s = st["sim"]
 assert s["running"] and s["detected"] and s["gauge_silent"] and s["towns"][0]["status"] == "hit"
+assert {r["id"]: r["status"] for r in st["rivers"]}["bhotekoshi_trishuli"] == "danger"
 assert call("/api/public/state", token=False)["alert"] is None                           # no approval yet -> nothing public
 deadline = time.time() + 10
 while time.time() < deadline:
