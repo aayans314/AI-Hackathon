@@ -50,10 +50,12 @@ real_posts*
 *.webm
 *.avi
 
+# --- docs (kept locally, not in git) ---
+docs/
+
 # --- OS / editors ---
 .DS_Store
 Thumbs.db
 desktop.ini
 .vscode/
 .idea/
-docs/

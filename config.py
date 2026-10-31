@@ -1,7 +1,7 @@
 """Shared settings for Sajag. Edit station coordinates here."""
 import os
 
-BUILD = "2026-10-31 04:41"  # shown by doctor.py and the dashboard so you can tell which version is running
+BUILD = "2026-10-31 05:08"  # shown by doctor.py and the dashboard so you can tell which version is running
 ROOT = os.path.dirname(os.path.abspath(__file__))
 
 
@@ -69,3 +69,21 @@ TASKS = {
 }
 CLAUDE_BUDGET_USD = 1.00   # hard cap on total spend recorded by this project; change it here
 USAGE_FILE = os.environ.get("SAJAG_USAGE") or os.path.join(ROOT, "data", "claude_usage.json")
+
+
+def write_json(path, obj, **kw):
+    """Write to a temp file, then swap it in, so a reader never sees a half-written file."""
+    import json
+    d = os.path.dirname(path) or "."
+    os.makedirs(d, exist_ok=True)
+    tmp = f"{path}.tmp{os.getpid()}"
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(obj, f, **kw)   # ASCII by default (Nepali as \\u escapes): any reader on Windows can open it
+    for attempt in range(5):   # Windows: retry if another process has the file open for a moment
+        try:
+            os.replace(tmp, path)
+            return
+        except PermissionError:
+            import time
+            time.sleep(0.1 * (attempt + 1))
+    os.replace(tmp, path)

@@ -13,7 +13,7 @@ import json
 import os
 from datetime import datetime, timedelta
 
-from config import OUT_DIR
+from config import OUT_DIR, write_json
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
 
@@ -106,8 +106,8 @@ def main():
     print("Not a hydraulic model. km between observed points are approximate.")
     out = OUT_DIR
     os.makedirs(out, exist_ok=True)
-    json.dump({"detected_at": a.at, "time": a.time, "satellite_hours": a.satellite_hours, "rows": rows},
-              open(os.path.join(out, "surge_eta.json"), "w"), indent=2)
+    write_json(os.path.join(out, "surge_eta.json"),
+               {"detected_at": a.at, "time": a.time, "satellite_hours": a.satellite_hours, "rows": rows}, indent=2)
 
 
 if __name__ == "__main__":

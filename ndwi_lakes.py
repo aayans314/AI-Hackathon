@@ -21,7 +21,7 @@ import matplotlib.pyplot as plt
 import numpy as np
 from scipy import ndimage
 
-from config import OUT_DIR
+from config import OUT_DIR, write_json
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
 BAND_RE = re.compile(r"B0?(3|8)(?!\d)", re.I)
@@ -299,8 +299,8 @@ def main():
         all_rows += rows
         summary.append({"lake": name, "scenes": len(rows), **(g or {})})
     ranked = sorted(summary, key=lambda s: -(s.get("trend_pct_per_year") or -1e9))
-    with open(os.path.join(out_dir, "lakes_summary.json"), "w") as f:
-        json.dump({"threshold": a.threshold, "nir_max": a.nir_max, "ranking": ranked, "scenes": all_rows}, f, indent=2)
+    write_json(os.path.join(out_dir, "lakes_summary.json"),
+               {"threshold": a.threshold, "nir_max": a.nir_max, "ranking": ranked, "scenes": all_rows}, indent=2)
     print("\n=== RANKING: fastest-growing lakes first (where to put sensors) ===")
     for i, s in enumerate(ranked, 1):
         if s.get("trend_pct_per_year") is None:

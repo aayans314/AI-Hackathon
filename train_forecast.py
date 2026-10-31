@@ -27,7 +27,7 @@ from sklearn.ensemble import HistGradientBoostingClassifier
 from sklearn.metrics import (average_precision_score, fbeta_score,
                              precision_score, recall_score, roc_auc_score)
 
-from config import DANGER_PCTL, HORIZON_DAYS, OUT_DIR, STATIONS, TRAIN_END, VAL_END
+from config import DANGER_PCTL, HORIZON_DAYS, OUT_DIR, STATIONS, TRAIN_END, VAL_END, write_json
 from features import build_features, feature_list
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
@@ -146,8 +146,7 @@ def main():
     out = OUT_DIR
     os.makedirs(out, exist_ok=True)
     tag = a.station + ("_futurerain" if a.future_rain else "")
-    with open(os.path.join(out, f"metrics_{tag}.json"), "w") as f:
-        json.dump(res, f, indent=2)
+    write_json(os.path.join(out, f"metrics_{tag}.json"), res, indent=2)
     joblib.dump({"model": m, "features": F, "danger_level": thr, "prob_threshold": pt,
                  "horizon": H, "future_rain": a.future_rain, "station": a.station},
                 os.path.join(out, f"model_{tag}.joblib"))

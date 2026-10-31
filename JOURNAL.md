@@ -187,12 +187,37 @@
 - Ledger now records model per call and prices each model separately; unknown model priced high.
 - No more zips: changed files sent one by one with their paths.
 
+## ~04:57 — Dashboard went blank on laptop (after Alerts/Keep)
+- Not reproducible here (no browser). Hardened instead: every section (sidebar, river, lakes, surge,
+  Respond, Alerts, Rebuild) runs in a guard that shows the error in place, keeps the rest of the page,
+  and appends the traceback to outputs/app_errors.log. Catches SystemExit too (it stops a page silently).
+- outputs/app_last_run.json: started/finished per run -> tells Python problem vs browser problem.
+- All results files now written atomically (temp file + os.replace, retry on Windows lock), ASCII JSON.
+  Stress test: 0 half-written reads in 300 writes with a concurrent reader.
+- Waiting on: terminal text, F12 console, app_last_run.json from the laptop.
+
+## ~04:58 — Blank dashboard solved
+- Laptop app.py contained doctor.py's code (pasted into the wrong file): Streamlit ran the doctor
+  report on every page load (visible in the terminal) and drew nothing -> blank page; test_app failed.
+- doctor.py now checks each file's contents (signature text) and names the file that was pasted there.
+- Sonnet 5.5 alert: correct Nepali (बाढी, भोटेकोशी, पार नगर्नुहोस्), no flags, $0.0082; approved by Aayan.
+
+## ~05:09 — Frontend rebuilt in plain JavaScript (Streamlit removed)
+- Feedback: Streamlit UI looked bare and wordy. New: server.py (stdlib http.server, JSON API) + web/
+  (index.html, app.js, style.css; vanilla JS, no CDN, works offline). Few words, status colors, charts.
+- Rendered in headless Chromium with the real Imja plot, clicked through every tab: no console errors.
+  Fixed from screenshots: lake plot too small (now full width), "@" in station name, solid "Team sent"
+  buttons (now "Mark sent"), "1 people", internal category codes, decision log moved beside the draft.
+- tests/test_server.py: every endpoint, name/reason rules, path traversal blocked. doctor manifest/signatures
+  updated; flags leftover app.py / tests/test_app.py. docs/ added to .gitignore. requirements: no streamlit.
+- Laptop config.py was old (ImportError write_json): fixed by the full zip.
+
 ## NEXT (you)
 1. API key -> `python doctor.py --claude`.
 2. `python social_parser.py --input data/sample_posts_SYNTHETIC.json --save-cache` (live, saves answers).
 3. `python draft_alert.py --source surge` (live) -> judge the Nepali.
 4. Review Imja outlines (dashboard Tab 1 or --accept/--reject), update README results line.
-5. `python -m streamlit run app.py`, click every tab, screenshot anything broken.
+5. `python server.py`, click every tab, screenshot anything off.
 6. Record per docs/DEMO_SCRIPT.md; upload by 09:30.
 
 ## Open risks

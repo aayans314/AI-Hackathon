@@ -19,7 +19,7 @@ from difflib import SequenceMatcher
 from datetime import datetime
 
 import claude_client
-from config import CLAUDE_MODEL, OUT_DIR
+from config import CLAUDE_MODEL, OUT_DIR, write_json
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
 CATEGORIES = ["rescue", "medical", "food_water", "shelter", "missing_person",
@@ -139,7 +139,7 @@ def extract(posts, mock_path=None, cache_path=None):
         print(f"Claude: posts {i+1}-{i+len(batch)} ...")
         out += call_claude(client, batch)
     if cache_path:
-        json.dump(out, open(cache_path, "w", encoding="utf-8"), ensure_ascii=False, indent=1)
+        write_json(cache_path, out, indent=1)
         print(f"Cached Claude answers -> {cache_path} (use with --mock for offline demo)")
     return out
 
@@ -325,7 +325,7 @@ def main():
     q = build_queues(reports)
     os.makedirs(OUT_DIR, exist_ok=True)
     out = os.path.join(OUT_DIR, "triage.json")
-    json.dump({"reports": reports, "queues": q}, open(out, "w", encoding="utf-8"), ensure_ascii=False, indent=1)
+    write_json(out, {"reports": reports, "queues": q}, indent=1)
     show(q)
     print(f"\n{len(posts)} posts -> {len(q['action_queue'])} action items. Saved {out}")
 

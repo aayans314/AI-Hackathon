@@ -20,7 +20,7 @@ from datetime import date, timedelta
 import joblib
 import pandas as pd
 
-from config import OUT_DIR, STATIONS
+from config import OUT_DIR, STATIONS, write_json
 from features import build_features
 from fetch_data import fetch_discharge, fetch_rain_recent, merge_daily, rain_box
 
@@ -70,8 +70,7 @@ def main():
     res = assess(merge_daily(q, rain), bundle, today)
     res["station"] = st["name"]
     print(json.dumps(res, indent=2))
-    with open(os.path.join(OUT_DIR, f"prediction_{tag}.json"), "w") as f:
-        json.dump(res, f, indent=2)
+    write_json(os.path.join(OUT_DIR, f"prediction_{tag}.json"), res, indent=2)
 
 
 if __name__ == "__main__":

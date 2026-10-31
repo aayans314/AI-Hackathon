@@ -36,7 +36,7 @@ Sources and their reliability: [docs/SOURCES.md](docs/SOURCES.md).
     Set-Content -Path .env -Value 'ANTHROPIC_API_KEY=sk-ant-...' -Encoding ascii   # once; .env is gitignored
                                                # (or per window: $env:ANTHROPIC_API_KEY="sk-ant-...")
     python doctor.py --claude                  # one tiny real call proves the key works
-    python -m streamlit run app.py             # the dashboard (works even if "streamlit" is not on PATH)
+    python server.py                           # the web app: opens http://localhost:8600
 
 ## Run each part
 
@@ -128,7 +128,8 @@ More: [docs/RESPONSIBLE_AI.md](docs/RESPONSIBLE_AI.md).
     claude_client.py   the only door to Claude: model/effort per job, spending cap, cost ledger
     social_parser.py   Claude triage: extract, validate, dedupe, rank, rumor queue, offer matching
     draft_alert.py     Claude alert drafting (EN + NE), number check, approve / edit / reject log
-    app.py             Streamlit dashboard over all of the above
+    server.py          web app server (standard library) + JSON API over all of the above
+    web/               the frontend: index.html, app.js, style.css (no build step, works offline)
     doctor.py          setup check + one-call API check
     tests/             offline tests (python tests/run_all.py)
     docs/              ARCHITECTURE, RESPONSIBLE_AI, SOURCES, DEMO_SCRIPT

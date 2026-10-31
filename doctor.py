@@ -12,28 +12,61 @@ import sys
 
 from config import BUILD, CLAUDE_MODEL, OUT_DIR, ROOT, STATIONS
 
-PROJECT_FILES = ["app.py", "config.py", "doctor.py", "draft_alert.py", "features.py", "fetch_data.py",
+PROJECT_FILES = ["server.py", "web/index.html", "web/app.js", "web/style.css", "config.py", "doctor.py", "draft_alert.py", "features.py", "fetch_data.py",
                  "ndwi_lakes.py", "predict_now.py", "social_parser.py", "surge_eta.py", "train_forecast.py",
                  "requirements.txt", "README.md", "JOURNAL.md", ".gitignore",
                  "docs/ARCHITECTURE.md", "docs/DEMO_SCRIPT.md", "docs/RESPONSIBLE_AI.md", "docs/SOURCES.md",
                  "data/sample_posts_SYNTHETIC.json", "data/mock_responses_SYNTHETIC.json",
                  "tests/_testenv.py", "tests/run_all.py", "tests/make_synthetic_series.py", "tests/test_offline.py",
                  "tests/test_parser.py", "tests/test_ndwi.py", "tests/test_surge.py", "tests/test_alert.py",
-                 "tests/test_app.py", "tests/test_doctor.py",
+                 "tests/test_server.py", "tests/test_doctor.py",
                  "claude_client.py", "tests/test_claude_client.py", "tests/test_keys.py"]
+
+# Text each file must contain. Catches a file pasted into the wrong place (e.g. doctor.py saved as app.py).
+# Stored in two halves and joined at runtime, so this file never contains another file's signature.
+_SIG = {"server.py": ("def make", "_server("), "web/app.js": ("function render", "Predict()"),
+        "web/index.html": ('<nav class="ta', 'bs"'), "web/style.css": (".band", "-row"), "config.py": ("BUILD", " = "), "doctor.py": ("def check", "_project"),
+        "draft_alert.py": ("def nepali", "_warnings"), "features.py": ("def build", "_features"),
+        "fetch_data.py": ("def fetch", "_discharge"), "ndwi_lakes.py": ("def lake", "_mask"),
+        "predict_now.py": ("def ass", "ess("), "social_parser.py": ("def build", "_queues"),
+        "surge_eta.py": ("CHECKPOINTS", " = ["), "train_forecast.py": ("def event", "_eval"),
+        "claude_client.py": ("class Budget", "Exceeded"), "tests/run_all.py": ("ALL TESTS", " PASSED"),
+        "tests/test_server.py": ("SERVER TESTS", " PASSED"), "tests/test_alert.py": ("ALERT TESTS", " PASSED"),
+        "tests/test_parser.py": ("ALL PARSER", " TESTS PASSED"), "tests/test_ndwi.py": ("NDWI TESTS", " PASSED"),
+        "tests/test_surge.py": ("SURGE TESTS", " PASSED"), "tests/test_offline.py": ("assess tests", " OK"),
+        "tests/test_doctor.py": ("DOCTOR TESTS", " PASSED"),
+        "tests/test_claude_client.py": ("CLAUDE CLIENT", " TESTS PASSED"),
+        "tests/test_keys.py": ("KEY TESTS", " PASSED"), "tests/_testenv.py": ("outputs to a temp", " folder"),
+        "tests/make_synthetic_series.py": ("TEST FIXTURE", " ONLY")}
+SIGNATURES = {f: a + b for f, (a, b) in _SIG.items()}
 
 PACKAGES = [("requests", "requests"), ("pandas", "pandas"), ("numpy", "numpy"), ("sklearn", "scikit-learn"),
             ("joblib", "joblib"), ("matplotlib", "matplotlib"), ("scipy", "scipy"), ("tifffile", "tifffile"),
-            ("PIL", "Pillow"), ("anthropic", "anthropic"), ("streamlit", "streamlit")]
+            ("PIL", "Pillow"), ("anthropic", "anthropic")]
+LEFTOVERS = ["app.py", "tests/test_app.py"]   # old Streamlit dashboard, replaced by server.py + web/
 
 
 def check_project():
     missing = [f for f in PROJECT_FILES if not os.path.exists(os.path.join(ROOT, f))]
     for f in missing:
         print(f"  MISSING  {f}")
-    if not missing:
-        print(f"  ok       all {len(PROJECT_FILES)} project files present")
-    return missing
+    wrong = []
+    for f, sig in SIGNATURES.items():
+        p = os.path.join(ROOT, f)
+        if f in missing or not os.path.exists(p):
+            continue
+        text = open(p, encoding="utf-8", errors="replace").read()
+        if sig not in text:
+            looks = [g for g, s in SIGNATURES.items() if g != f and s in text]
+            hint = f" (it contains the code of {looks[0]})" if looks else ""
+            print(f"  WRONG    {f}: this isn't the right file{hint}. Paste {f} again.")
+            wrong.append(f)
+    for f in LEFTOVERS:
+        if os.path.exists(os.path.join(ROOT, f)):
+            print(f"  OLD      {f}: not used any more (the dashboard is now server.py + web/). Delete it.")
+    if not missing and not wrong:
+        print(f"  ok       all {len(PROJECT_FILES)} project files present, contents look right")
+    return missing + wrong
 
 
 def check_packages():
@@ -143,13 +176,13 @@ def main():
         print(f"\nLive Claude check: {'OK' if ok else 'FAILED'}\n  {msg}")
     print("\nNext steps:")
     if missing_files:
-        print("  Extract the latest sajag_sync.zip into the project root (allow overwrite).")
+        print("  Fix the files marked MISSING / WRONG above first (paste the right file at that path).")
     if missing:
         print(f"  python -m pip install {' '.join(missing)}")
     for t in dict.fromkeys(todo):
         print(f"  {t}")
     if not missing and not todo and not missing_files:
-        print("  All set. Run: python -m streamlit run app.py")
+        print("  All set. Run: python server.py")
 
 
 if __name__ == "__main__":
