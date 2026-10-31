@@ -1,4 +1,4 @@
-# Build journal (times ET, Sat Oct 31)
+# Build journal (times ET, Sat Oct 31; entries after 01:30 corrected at 02:16)
 
 ## ~00:25 — Plan locked
 - Phase 1 Predict: rain-driven flood forecast (ML) + NDWI lake growth (CV) + surge arrival time.
@@ -33,19 +33,127 @@
 - Probe: config point 85.19 was a side stream (11.6 m3/s). Trishuli main stem at 85.14 (~194 m3/s).
   Fixed config.py. Probe every other station before fetching it.
 
-## ~01:45 — Trishuli model trained on real (GloFAS) data
+## ~01:35 — Trishuli model trained on real (GloFAS) data
 - Danger level 598.7 m3/s. Test 2017-2026: warned 25/30 crossings (baseline 11/30),
   median lead 2 days, ~11.7 false-alarm days/yr (same as baseline). ROC-AUC 0.96, PR-AUC 0.46.
 - Caveats: simulated discharge; alert threshold hit grid floor 0.05; only 15 val positives.
 - Silenced harmless joblib "physical cores" warning on Windows.
 
-## NEXT
-1. You: run smoke/probe/fetch/train on real data, send me metrics + plot.
-2. Me: NDWI lake-growth script (needs Sentinel-2 TIFFs).
-3. Me: surge arrival-time estimator.
-4. Me: Claude alert drafter (Nepali + English) reading prediction JSON, human approve step.
-5. Me: minimal Streamlit view tying it together.
+## ~01:45 — Live prediction + honesty check
+- predict_now OK: Trishuli 2026-10-30 = 108.7 m3/s, 35 mm rain/3d, NORMAL (p~0).
+- 2026 events in data: only 2026-07-13 (missed). Aug 26 flood not an "event" in GloFAS -> verify with CSV.
+- Plot 2021: first big surge not warned; most warnings are re-crossings near danger level.
+  Added persistence baseline (warn if river already near danger, cutoff picked on validation)
+  and first-of-season event counts, so we can say honestly what the model adds.
+- Windows traceback: warning filter wasn't enough (library prints traceback separately).
+  Fixed via LOKY_MAX_CPU_COUNT = cores-1 -> probe skipped. Verified on simulated 8-core machine.
+
+## ~01:50 — Honest forecast verdict + NDWI DONE
+- Persistence rule ("river >= 0.86 x danger") warned 26/30 vs model 25/30.
+  Model: ~20% fewer false alarms (11.7 vs 14.5/yr); first-of-season 7/9 vs 6/9 (too few to claim).
+- 26 Aug 2026 in GloFAS: discharge FALLING 586 -> 572 m3/s, 13 mm rain. Rain models blind to GLOF. Demo moment.
+- ndwi_lakes.py: reads Copernicus TIFFs as named, pixel size from GeoTIFF tags (deg or m),
+  zlib/LZW, measures the water body at box centre (ignores rivers), ranks lakes by growth %/yr.
+- Tests: synthetic GeoTIFFs, exact areas, river ignored, both read paths. PASS.
+
+## ~01:55 — First real NDWI run: 0 water in all 5 scenes
+- All dates = Sep 1 (monsoon; likely no pass that day or cloud). Not a code bug.
+- Script now diagnoses: EMPTY image vs cloud/ice; quietly ignores True_color files;
+  failed scenes excluded from growth trend. Tests for both cases. PASS.
+
+## ~02:00 — Surge ETA DONE + key story facts
+- IRDR: avalanche likely dammed river ~18-19 h; breach ~08:30-08:37 on 26 Aug.
+- Spotlight Nepal: gauges destroyed before crossing thresholds; warning came by phone (09:00).
+  Observed: border 08:40, Syaphrubesi 08:50, Betrawati 09:20. Devghat 15:20 (~7 h).
+- surge_eta.py: piecewise calibrated on those points; station-silence alarm; satellite what-if.
+  Galchhi estimate 11:10 vs FFD's same-day expectation 10:28 -> intermediate km are rough.
+- Tests PASS.
+
+## ~02:10 — Alert drafter DONE
+- draft_alert.py: facts only from our outputs -> Claude (Haiku 5.5, tool use) drafts EN + NE.
+  Template fallback if no key/network. Number check flags any number not in source (handles Nepali digits).
+  Human approve / edit / reject, logged with reviewer + AI draft + final. sent=False always.
+- Tests: 3 templates (no invented numbers), number check, fake Claude, all review paths. PASS.
+
+## ~02:25 — Real Imja NDWI was wrong -> fixed
+- 5 real scenes (Oct 2019-2026) gave 2-14 km2 (Imja is ~1-1.5). Cause: fresh snow has NDWI > 0
+  and merged with the lake; the "+35.8%/yr" trend was an artifact.
+- Fix: water must also be dark in NIR (B08 < 0.15); exact-zero pixels = nodata; scene snow %;
+  flags for snowy scenes and area jumps (>40% from clean median); trend uses clean scenes only.
+- Tests: snow touching lake not merged; snowy + jump scenes excluded from trend. PASS.
+
+## ~02:24 — Two bugs found on laptop, fixed
+- test_alert crashed on Windows: review() printed Nepali before stdout was UTF-8.
+  Fix: UTF-8 set at import in draft_alert + social_parser; runner forces PYTHONIOENCODING=utf-8.
+  Now every test run is also done under cp1252 (Windows) before shipping.
+- NDWI 2019 = -1 everywhere: my per-band rescale divided green only (bright outliers).
+  Fix: one scaling decision for both bands (median > 20 -> DN). NIR == 0 allowed (dark water).
+- Real Imja after NIR fix: 2021 1.21, 2023 1.65, 2025 1.27, 2026 1.82 km2 (plausible range).
+  3 of 4 scenes snowy -> trend LOW CONFIDENCE. Re-run after this fix to recover 2019.
+
+## ~02:35 — Imja checked against published values
+- After scaling fix: 2019 1.17 (clean), 2023 1.65 (clean); 2021/2025/2026 snowy (excluded).
+- Published: 0.03 -> 1.35 km2 from 1962-2013 (~0.026 km2/yr, Thakuri/Bolch 2016);
+  +10.15% from 2016-2024 (Bista Sapkota et al., FIG 2026). Expect ~1.4-1.6 km2 in 2019-23.
+- Our 2019 looks low (lake NIR 0.144, right at the 0.15 cut-off; turbid water). So our
+  "+10.3%/yr" is inflated. Not tuning to the answer: each scene now reports an area RANGE
+  over NIR cut-offs 0.12-0.25, error bars on the plot, and whether change > uncertainty.
+
+## ~02:38 — Plot review -> hole filling + edge-snow flag
+- 2019 outline had holes on the east (calving front: floating ice / turbid water bright in NIR).
+- Fix: fill holes inside the detected lake (floating ice is part of the lake, standard practice).
+- Snow flag now = snow touching the lake edge (>30% of a 3-px ring), not snow anywhere in the scene;
+  2026 looked clean despite snow elsewhere. Iceberg test added. PASS (also under cp1252).
+
+## ~02:43 — Tests were clobbering real outputs (my bug) + human review for lake outlines
+- Tests wrote/deleted files in ./outputs (synthetic "imja" over real lake_imja.png; test_alert
+  deleted real surge_eta/prediction/lakes_summary; mock parser overwrote triage.json).
+  Fix: config.OUT_DIR (env SAJAG_OUT); every test uses a temp folder. Verified ./outputs untouched.
+- Real Imja: only 2023 (1.69) and 2026 (1.84) outlines follow the whole shoreline; 2019/2021/2025
+  miss the east (calving front). Median "jump" flag wrongly excluded 2026 (most scenes underestimate).
+  No single NIR cut-off works for this turbid lake -> auto flags are now SUGGESTIONS; a person accepts
+  or rejects each outline (review.json); only accepted/unflagged scenes enter the trend.
+  Sensitivity range narrowed to NIR 0.13-0.18 (0.12 was below the lake's own NIR).
+- All tests pass standalone and via runner, under cp1252.
+
+## ~02:50 — Streamlit dashboard DONE
+- app.py: Predict (forecast metrics vs both rules, plot, refresh button; lake plots + accept/reject
+  outlines with name + reason; surge replay with satellite what-if), Respond (triage queues),
+  Approve alerts (editable EN/NE, live number check on edits, approve/reject logged), Rebuild (vision).
+- Shows raw script output where useful (behind-the-scenes in demo). Empty states say what to run.
+- Tested with a stand-in Streamlit: render, draft, triage, approve, edit (invented number flagged),
+  reject (reason required), lake accept, no-name blocked, bad time, empty state. PASS (cp1252 too).
+- Not tested in a real browser here (no Streamlit/internet in sandbox): first real run is yours.
+
+## ~02:55 — Engineering pass + documentation (while you were out)
+- doctor.py: package/data/output check with next steps; --claude makes one tiny real call and maps
+  failures to fixes (bad key, no credits, model ID, rate limit, network). Tested with a fake SDK.
+- fetch_data.py default = Trishuli only (Narayani etc. never probed); config marks verified stations.
+- README rewritten; docs/ARCHITECTURE.md, docs/RESPONSIBLE_AI.md (the judges' 3 questions),
+  docs/SOURCES.md (URLs + reliability notes), docs/DEMO_SCRIPT.md (2:45 shot list, don't-say list).
+- All tests pass under cp1252 and UTF-8; outputs/ untouched by tests.
+
+## ~03:05 — .gitignore updated
+- Now commits data/lakes/*/review.json (human-review audit trail); ignores everything else in lake
+  folders, GIS sidecars (.aux.xml, .ovr), my_posts*/real_posts* (real people's posts), *.joblib,
+  .webm/.avi, coverage, logs. Verified with git check-ignore in a throwaway repo.
+
+## ~03:12 — Version drift on laptop + streamlit not on PATH
+- tests/test_app.py (and app.py) missing on laptop: an earlier update zip wasn't extracted.
+  Fix: one sajag_sync.zip with EVERY project file. run_all.py now names missing test files;
+  doctor.py checks all 31 project files.
+- `streamlit` not recognized: Windows Store Python puts scripts off PATH. All docs now use
+  `python -m streamlit run app.py` and `python -m pip ...`.
+
+## NEXT (you)
+1. API key -> `python doctor.py --claude`.
+2. `python social_parser.py --input data/sample_posts_SYNTHETIC.json --save-cache` (live, saves answers).
+3. `python draft_alert.py --source surge` (live) -> judge the Nepali.
+4. Review Imja outlines (dashboard Tab 1 or --accept/--reject), update README results line.
+5. `python -m streamlit run app.py`, click every tab, screenshot anything broken.
+6. Record per docs/DEMO_SCRIPT.md; upload by 09:30.
 
 ## Open risks
-- Station coordinates unverified -> use --probe.
-- Few flood days per station -> noisy metrics. Report honestly.
+- Dashboard never run in a real browser yet (tested only against a stand-in Streamlit).
+- Live Claude path never run with a real key yet (request shape checked against current docs).
+- Only Trishuli station probed. Devghat 15:20 comes from a travel site (consistent with Kathmandu Post).

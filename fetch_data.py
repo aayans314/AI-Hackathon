@@ -3,8 +3,8 @@
 Usage:
   python fetch_data.py --smoke                       # 10-day test call, run this first
   python fetch_data.py --probe trishuli_betrawati    # check a station sits on the river
-  python fetch_data.py                               # full history, default stations
-  python fetch_data.py --stations trishuli_betrawati,bagmati_kathmandu
+  python fetch_data.py                               # full history, Trishuli (probed and verified)
+  python fetch_data.py --stations bagmati_kathmandu  # probe a station first: --probe bagmati_kathmandu
 """
 import argparse
 import os
@@ -141,7 +141,7 @@ def smoke():
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--stations", default="trishuli_betrawati,narayani_devghat")
+    ap.add_argument("--stations", default="trishuli_betrawati")  # others: run --probe first
     ap.add_argument("--start", default=HIST_START)
     ap.add_argument("--smoke", action="store_true")
     ap.add_argument("--probe")

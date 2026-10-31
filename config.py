@@ -1,7 +1,13 @@
 """Shared settings for Sajag. Edit station coordinates here."""
+import os
+
+ROOT = os.path.dirname(os.path.abspath(__file__))
+# Tests set SAJAG_OUT to a temp folder so they never touch your real results.
+OUT_DIR = os.environ.get("SAJAG_OUT") or os.path.join(ROOT, "outputs")
 
 # River points. Coordinates must sit ON the river (GloFAS grid is ~5 km).
 # Run `python fetch_data.py --probe <station>` to check a point.
+# Verified: trishuli_betrawati (probe 31 Oct: 193.6 m3/s, largest in its row). Others: NOT probed yet.
 STATIONS = {
     "trishuli_betrawati": {"name": "Trishuli @ Betrawati", "lat": 27.97, "lon": 85.14},
     "narayani_devghat":   {"name": "Narayani @ Devghat",   "lat": 27.71, "lon": 84.43},

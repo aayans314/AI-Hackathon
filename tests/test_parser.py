@@ -1,4 +1,7 @@
 """Offline tests for the Claude call path using a fake client shaped like the SDK."""
+import os as _os, sys as _sys
+_sys.path.insert(0, _os.path.dirname(_os.path.abspath(__file__)))
+import _testenv  # noqa: F401  (temp output folder)
 import os, sys, json, tempfile
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 import social_parser as sp

@@ -12,28 +12,43 @@ venv/
 env/
 .ipynb_checkpoints/
 .pytest_cache/
+.coverage
+htmlcov/
+*.log
 
-# --- generated outputs (models, plots, triage) ---
+# --- generated outputs (models, plots, triage, alert log) ---
 outputs/*
 !outputs/.gitkeep
+*.joblib
 
-# --- data: ignore downloads, keep the synthetic demo files ---
+# --- data: ignore downloads and caches, keep synthetic demo files ---
 data/*
 !data/.gitkeep
 !data/*_SYNTHETIC.json
-
-# claude_cache.json may contain real people's posts: keep it out of git
+# claude_cache.json may contain real people's posts
 data/claude_cache.json
+# keep human lake-review decisions (small audit trail), ignore everything else in lake folders
+!data/lakes/
+data/lakes/*/*
+!data/lakes/*/review.json
 
-# --- satellite + footage (large files) ---
+# --- real social posts: keep them in data/ (ignored). These names are ignored anywhere ---
+my_posts*
+real_posts*
+
+# --- satellite + GIS sidecars + footage (large files) ---
 *.tif
 *.tiff
 *.jp2
 *.SAFE/
+*.aux.xml
+*.ovr
 *.zip
 *.mp4
 *.mov
 *.mkv
+*.webm
+*.avi
 
 # --- OS / editors ---
 .DS_Store

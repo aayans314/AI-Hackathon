@@ -4,8 +4,13 @@ Usage:
   python predict_now.py --station trishuli_betrawati
   python predict_now.py --station trishuli_betrawati --future-rain   # uses real rain forecast
 """
+import os
 import warnings
-warnings.filterwarnings("ignore", message="Could not find the number of physical cores")  # harmless Windows/joblib noise
+# joblib can't count physical cores on some Windows installs and prints a traceback.
+# A CPU limit below the logical count makes it skip that probe entirely.
+if os.name == "nt" and "LOKY_MAX_CPU_COUNT" not in os.environ:
+    os.environ["LOKY_MAX_CPU_COUNT"] = str(max(1, (os.cpu_count() or 2) - 1))
+warnings.filterwarnings("ignore", message="Could not find the number of physical cores")
 
 import argparse
 import json
@@ -15,7 +20,7 @@ from datetime import date, timedelta
 import joblib
 import pandas as pd
 
-from config import STATIONS
+from config import OUT_DIR, STATIONS
 from features import build_features
 from fetch_data import fetch_discharge, fetch_rain_recent, merge_daily, rain_box
 
@@ -55,7 +60,7 @@ def main():
     ap.add_argument("--date", help="YYYY-MM-DD (default: yesterday, discharge lags)")
     a = ap.parse_args()
     tag = a.station + ("_futurerain" if a.future_rain else "")
-    bundle = joblib.load(os.path.join(ROOT, "outputs", f"model_{tag}.joblib"))
+    bundle = joblib.load(os.path.join(OUT_DIR, f"model_{tag}.joblib"))
     st = STATIONS[a.station]
     today = date.fromisoformat(a.date) if a.date else date.today() - timedelta(days=1)
     start = today - timedelta(days=60)
@@ -65,7 +70,7 @@ def main():
     res = assess(merge_daily(q, rain), bundle, today)
     res["station"] = st["name"]
     print(json.dumps(res, indent=2))
-    with open(os.path.join(ROOT, "outputs", f"prediction_{tag}.json"), "w") as f:
+    with open(os.path.join(OUT_DIR, f"prediction_{tag}.json"), "w") as f:
         json.dump(res, f, indent=2)
 
 

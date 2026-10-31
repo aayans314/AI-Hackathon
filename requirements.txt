@@ -5,3 +5,7 @@ scikit-learn>=1.2
 joblib>=1.2
 matplotlib>=3.6
 anthropic
+scipy>=1.10
+tifffile>=2023.1
+Pillow>=9.0
+streamlit>=1.30

@@ -1,4 +1,7 @@
 """Offline tests: fetch parsing (mocked HTTP), merge, live assess()."""
+import os as _os, sys as _sys
+_sys.path.insert(0, _os.path.dirname(_os.path.abspath(__file__)))
+import _testenv  # noqa: F401  (temp output folder)
 import os, sys, json
 from datetime import date
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
@@ -37,8 +40,14 @@ except RuntimeError as e:
 print("fetch/merge tests OK")
 
 # assess(): use synthetic series + trained model; pick a day below and a day above danger
+import subprocess
+_root = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
+if not os.path.exists(os.path.join(_testenv.OUT, "model__synthetic_test.joblib")):   # standalone run
+    subprocess.run([sys.executable, os.path.join(_root, "tests", "make_synthetic_series.py")], check=True, capture_output=True)
+    subprocess.run([sys.executable, os.path.join(_root, "train_forecast.py"), "--station", "_synthetic_test"],
+                   check=True, capture_output=True)
 df = pd.read_csv(os.path.join(os.path.dirname(__file__), "..", "data", "_synthetic_test.csv"), parse_dates=["date"])
-b = joblib.load(os.path.join(os.path.dirname(__file__), "..", "outputs", "model__synthetic_test.joblib"))
+b = joblib.load(os.path.join(_testenv.OUT, "model__synthetic_test.joblib"))
 thr = b["danger_level"]
 below = df[(df.date.dt.year == 2022) & (df.discharge < thr * 0.9)].date.iloc[200].date()
 above = df[(df.discharge > thr * 1.05) & (df.date.dt.year >= 2018)].date.iloc[0].date()

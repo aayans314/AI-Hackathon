@@ -1,29 +1,119 @@
-# Sajag (सजग) — AI watches, humans decide
+# Sajag (सजग, "alert") — AI watches, humans decide
 
-## Setup (once)
-    pip install -r requirements.txt
-    python tests/run_all.py          # offline check, should end with ALL TESTS PASSED
+Disaster early-warning and response support for Nepal's Bhotekoshi–Trishuli corridor and Kathmandu Valley.
+AI does the watching and the reading at a scale people can't. People make every decision that matters:
+which lake outlines to trust, which alerts go out, which rescue goes first.
 
-Claude key (parser live mode only):
-    Mac/Linux:  export ANTHROPIC_API_KEY=sk-ant-...
-    Windows:    $env:ANTHROPIC_API_KEY="sk-ant-..."
+Built in one night for the Dartmouth "AI at 70: What must remain human?" hackathon (Oct 30–31, 2026).
 
-## Phase 1 — flood forecast (run in this order)
-    python fetch_data.py --smoke                          # 10 seconds, proves API works
-    python fetch_data.py --probe trishuli_betrawati       # centre value should be the biggest
-    python fetch_data.py                                  # Trishuli + Narayani, 1990-now (~2-5 min)
-    python train_forecast.py --station trishuli_betrawati
-    python predict_now.py --station trishuli_betrawati
-Outputs in outputs/: metrics_*.json, plot_*.png, prediction_*.json
+## Why
 
-## Phase 2 — social media triage
-    python social_parser.py --input data/sample_posts_SYNTHETIC.json --mock   # offline
-    python social_parser.py --input data/sample_posts_SYNTHETIC.json          # live Claude
-    python social_parser.py --input real_posts.txt --save-cache               # one post per line
-Output: outputs/triage.json + printed queues.
+- On 26 Aug 2026 an avalanche-dammed river in Tibet burst. The surge destroyed the Rasuwagadhi and
+  Syaphrubesi gauges before either crossed a warning threshold; the warning reached forecasters by
+  telephone. Betrawati was hit 40 minutes after the border, Devghat about 7 hours later.
+- The blockage likely existed for 18–19 hours before it breached, and satellites captured the avalanche.
+- At the UN in September 2026, Nepal's Prime Minister proposed a Himalayan Climate Resilience Mechanism
+  to share satellite data, monitor dangerous glacial lakes and strengthen joint early warning.
 
-## Honesty notes (say these in the video)
-- Discharge is GloFAS model output, not DHM gauge readings. Same pipeline trains on real gauges.
-- "Danger level" = 99th percentile of 1990-2013 discharge, a stand-in for DHM's official levels.
-- Rain-driven model. It cannot see avalanche/GLOF floods like 26 Aug 2026 (no rain).
-- Files ending _SYNTHETIC are made-up test/demo data.
+Sources and their reliability: [docs/SOURCES.md](docs/SOURCES.md).
+
+## What it does
+
+| Phase | Question | What the AI / code does | What a person decides |
+|---|---|---|---|
+| Predict | Will the river cross danger level in 1–3 days? | Gradient-boosting model on 36 years of river flow + rain | Whether to issue a watch |
+| Predict | Which glacial lakes are growing? | Sentinel-2 NDWI water mapping, snow/jump flags, sensitivity range | Accept or reject every lake outline |
+| Predict | When will a surge reach each town? | Replays the observed 26 Aug 2026 travel times; silent-gauge alarm | Evacuation call |
+| Respond | Who needs what, where? | Claude reads English / Nepali / romanized posts, merges duplicates, flags rumors | Dispatch order |
+| Alerts | What do we tell people? | Claude drafts English + Nepali; every number checked against source data | Approve, edit or reject (logged) |
+| Rebuild | Where is it safe to live again? | Vision only (not built) | The family, with a geologist |
+
+## Quick start (Windows PowerShell; Mac/Linux the same with `export`)
+
+    python -m pip install -r requirements.txt
+    python tests/run_all.py                    # offline, ends with ALL TESTS PASSED
+    python doctor.py                           # what's ready, what to run next
+    $env:ANTHROPIC_API_KEY="sk-ant-..."        # optional; without it Claude steps use template / saved answers
+    python doctor.py --claude                  # one tiny real call proves the key works
+    python -m streamlit run app.py             # the dashboard (works even if "streamlit" is not on PATH)
+
+## Run each part
+
+    # Predict: river forecast
+    python fetch_data.py --smoke                          # 10 s check that the data API works
+    python fetch_data.py --probe trishuli_betrawati       # is the point on the river?
+    python fetch_data.py                                  # 1990-now (Trishuli)
+    python train_forecast.py --station trishuli_betrawati # metrics + plot in outputs/
+    python predict_now.py --station trishuli_betrawati    # today's risk
+
+    # Predict: glacial lakes (Sentinel-2 B03 + B08 TIFFs in data/lakes/<lake>/, names as downloaded)
+    python ndwi_lakes.py
+    python ndwi_lakes.py --lake imja --accept 2023-10-09,2026-10-03 --by "Your Name"
+    python ndwi_lakes.py --lake imja --reject 2019-10-05 --by "Your Name" --reason "east end cut off"
+
+    # Predict: surge arrival times
+    python surge_eta.py                        # replay 26 Aug 2026
+    python surge_eta.py --satellite-hours 18   # what-if: blockage spotted when it formed
+
+    # Respond: social media triage
+    python social_parser.py --input data/sample_posts_SYNTHETIC.json --mock         # offline
+    python social_parser.py --input data/sample_posts_SYNTHETIC.json --save-cache   # live Claude, saves answers
+    python social_parser.py --input my_posts.txt                                    # one post per line
+
+    # Alerts (interactive approve / edit / reject)
+    python draft_alert.py --source surge
+    python draft_alert.py --source forecast --station trishuli_betrawati
+    python draft_alert.py --source lake        # add --mock for the offline template
+
+Every script writes to `outputs/`. Tests write to a temp folder instead (`SAJAG_OUT`), never to `outputs/`.
+
+## Results so far (31 Oct 2026)
+
+- River forecast, Trishuli @ Betrawati, test 2017–2026 (never seen in training): warned before 25 of 30
+  danger-level crossings, median 2 days ahead. A simple "river already high" rule warned 26 of 30; the model's
+  edge is about 20% fewer false alarms (11.7 vs 14.5 days per year). On 26 Aug 2026 the rain-driven data
+  shows the river *falling*: rain models cannot see avalanche or glacial-lake floods.
+- Imja Tsho (human review pending): in the plot, the outlines that follow the whole shoreline are
+  2023 (1.69 km²) and 2026 (1.84 km²); in 2019, 2021 and 2025 ice at the calving front cuts off the
+  east end. Published trajectory: 1.35 km² in 2013, about +10% from 2016 to 2024, so 2023/2026 are
+  about 5% high. Update this line after the review.
+- Surge replay: Betrawati had 40 minutes, Trishuli Bazar about an hour, Devghat 6 h 40 min.
+
+## Safeguards
+
+- Nothing is ever sent automatically. Alerts need a named person to approve; every decision is logged
+  with the AI draft, the final text and the facts the AI was given (`outputs/alert_log.jsonl`).
+- Number check: any number or time in an alert that is not in the source data is flagged (Nepali digits too).
+- Posts are treated as untrusted data; embedded instructions are ignored and flagged.
+- Posts the model skips go to manual review, never silently dropped. Rumors go to a "verify first" queue.
+- Lake outlines: auto flags are suggestions; only human-accepted (or unflagged) scenes enter the trend.
+- Every number shown carries its basis: observed vs estimated, simulated vs gauged.
+
+More: [docs/RESPONSIBLE_AI.md](docs/RESPONSIBLE_AI.md).
+
+## Honest limitations
+
+- River model trained on GloFAS *simulated* discharge, not DHM gauge readings; "danger level" is the
+  99th percentile of 1990–2013 flow, a stand-in for DHM's official levels.
+- Rain-driven. It cannot see avalanche dams or glacial-lake bursts.
+- Surge times between observed points use approximate river distances; not a hydraulic model.
+- Lake areas vary with the NIR cut-off for turbid water; we report a sensitivity range.
+- Social posts in the demo are synthetic (`*_SYNTHETIC.json`).
+- Earthquakes cannot be predicted, by this project or anyone (USGS). Not attempted.
+
+## Layout
+
+    config.py          stations, dates, model ID, output folder
+    fetch_data.py      Open-Meteo: GloFAS discharge + ERA5 rain (5-point box)
+    features.py        features with no future leakage
+    train_forecast.py  model, time split, two baselines, event + lead-time metrics, plot
+    predict_now.py     live risk for one station
+    ndwi_lakes.py      Sentinel-2 lake mapping, QA flags, human review, ranking
+    surge_eta.py       arrival times from observed 26 Aug 2026 timeline, silent-gauge alarm
+    social_parser.py   Claude triage: extract, validate, dedupe, rank, rumor queue, offer matching
+    draft_alert.py     Claude alert drafting (EN + NE), number check, approve / edit / reject log
+    app.py             Streamlit dashboard over all of the above
+    doctor.py          setup check + one-call API check
+    tests/             offline tests (python tests/run_all.py)
+    docs/              ARCHITECTURE, RESPONSIBLE_AI, SOURCES, DEMO_SCRIPT
+    JOURNAL.md         build log with times and every bug found
