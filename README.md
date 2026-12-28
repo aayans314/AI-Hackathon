@@ -1,8 +1,21 @@
 # Sajag (सजग)
 
-In our project, a person always makes the final call: an official approves every alert before any resident sees it, a dispatcher decides which rescue goes first, and an expert decides which satellite lake outlines to trust.
+[Watch the walkthrough](https://youtu.be/ZBMVM6sMS1M) · Solo project for Dartmouth’s AI at 70 Hackathon, October 2026
 
-Flood early warning and rescue coordination for Nepal's rivers. Built for the Dartmouth AI at 70 Hackathon, 30–31 October 2026.
+I defined the concept and requirements for Sajag and directed coding agents through prompts during a roughly 12-hour overnight build. The agents generated the implementation. The prototype simulates flood warnings and rescue coordination in Nepal. Open two windows to follow an alert from a local official’s dashboard to a resident’s screen. All alerts stay inside the demo.
+
+The satellite feature missed some lakes during development. Review the outlines manually. The figures below describe the prototype’s historical simulation and have not been independently validated.
+
+## How did the forecast compare with a simple rule?
+
+The evaluation uses modeled river flow at Betrawati from 2017 through 2026. The 99th percentile of the training period’s flow serves as a proxy for a danger level.
+
+| Method | Crossings flagged in advance | False-alarm days per year |
+| --- | ---: | ---: |
+| High-water rule | 26 of 30 | 14.5 |
+| Gradient boosting | 25 of 30 | 11.7 |
+
+The model gave a median of two days’ warning for the crossings it caught. It cut false alarms by 2.8 days a year and missed one additional crossing. These results come from a historical simulation using GloFAS estimates. The prototype has not been validated for emergency use.
 
 ## Try it yourself (about 5 minutes)
 
@@ -26,7 +39,7 @@ Your browser opens http://localhost:8600. Then:
 
 Without an API key, the Claude steps use saved answers and standard wording, so the demo works offline. To use Claude live, create a file named `.env` containing `ANTHROPIC_API_KEY=sk-ant-...`, restart the server, and tick "Claude reads posts" or "Claude writes it".
 
-The repository includes our downloaded river data, trained models, forecasts and checked satellite images, so every page works offline. To download fresh river data (needs internet, a few minutes):
+The repository includes the downloaded river data, trained models, forecasts and checked satellite images, so every page works offline. To download fresh river data (needs internet, a few minutes):
 
 ```
 python fetch_data.py
@@ -42,24 +55,24 @@ Rerunning the lake analysis needs the Sentinel-2 images, which are too large for
 
 ### Who is it for, and why do they need it?
 
-It is for district emergency officials, flood forecasters and rescue dispatchers in Nepal, and for the families who live along its rivers. We started with the Bhotekoshi–Trishuli, from the Tibet border down to Devghat.
+It is for district emergency officials, flood forecasters and rescue dispatchers in Nepal, and for the families who live along its rivers. I started with the Bhotekoshi–Trishuli, from the Tibet border down to Devghat.
 
 On 26 August 2026, an ice-and-rock avalanche likely dammed the river in Tibet for 18–19 hours. When the blockage burst, the surge destroyed the Rasuwagadhi and Syaphrubesi river gauges before either crossed its alarm threshold, and the warning reached forecasters by telephone. The flood reached Betrawati 40 minutes after crossing the border. According to Nepal's Prime Minister, speaking at the UN in September, at least 1,400 people died and more than 6,000 were missing.
 
 The warning signs were there: on satellite images, in river data and in people's posts. No one can watch all of it, all the time, and turn it into a decision and a clear message fast enough. That is the gap Sajag works on.
 
-### What could go wrong, and what would we do about it?
+### What could go wrong, and what can the prototype do about it?
 
-| Risk | What we do |
+| Risk | Design response |
 |---|---|
-| A false alarm, and people stop trusting warnings | No alert goes out until an official approves it. We report the model's false alarms alongside its hits (see Results). |
-| A missed flood | We say plainly that the river model cannot see glacial-lake or avalanche floods, and we add other signals: lake growth from satellites, and a gauge that goes silent is treated as an alarm. |
+| A false alarm, and people stop trusting warnings | No alert goes out until an official approves it. I report the model's false alarms alongside its hits (see Results). |
+| A missed flood | The model can miss floods caused by avalanches or glacial lakes. The demo also tracks lake growth and flags when a gauge falls silent. |
 | The AI puts a wrong number or time in an alert | Every number in a draft is checked against the source data and flagged if it is not there. |
 | Poor Nepali in an alert | Hindi-style spellings are flagged automatically, and a Nepali speaker reads every alert before it is approved. |
 | A rumor sends rescuers to the wrong place | Unconfirmed claims go to a "Check before acting" list, never to the rescue list. Social media is never used to write alerts. |
 | Someone plants instructions in a post | Posts are treated as data, not instructions. Attempts are ignored and flagged. |
 | Privacy of the people in posts | Only public posts are read; private chats never are. Missing-person reports go to a separate list for officials only. |
-| People who are not online are missed | The rescue list is a suggestion, not the whole picture. Phone calls and field reports must stay a parallel channel, and SMS and voice alerts are our next step. |
+| People who are not online are missed | The rescue list is a suggestion, not the whole picture. Phone calls and field reports must stay a parallel channel, and SMS and voice alerts remain future work. |
 | A wrong lake outline | A person reviews the satellite outlines. Flagged ones count only if accepted, and any outline can be rejected. |
 
 ### How does it help people rather than decide for them?
@@ -86,9 +99,9 @@ The app has two views. **Officials** see the data and make the decisions. **Resi
 
 ## How it works
 
-**River forecast.** For each river, `fetch_data.py` downloads daily river flow from GloFAS, the global flood model of the Copernicus Emergency Management Service, and daily rainfall (ERA5-family reanalysis) averaged over five points around the station, both through Open-Meteo. The flow is modelled, not measured by a gauge. A gradient-boosting model (`train_forecast.py`) learns one question: will the river cross its danger level in the next three days? It uses today's flow, how fast the flow is changing, recent rainfall and the season. The danger level is the top 1% of 1990–2013 flows, a stand-in for the official levels of Nepal's Department of Hydrology and Meteorology, which are not available to us. The data is split by time: trained on 1990–2013, warning threshold tuned on 2014–2016, tested on 2017–2026. `add_rivers.py` repeats this for other rivers, first checking that the chosen point lies on the main river.
+**River forecast.** For each river, `fetch_data.py` downloads daily river flow from GloFAS, the global flood model of the Copernicus Emergency Management Service, and daily rainfall (ERA5-family reanalysis) averaged over five points around the station, both through Open-Meteo. The flow is modelled, not measured by a gauge. A gradient-boosting model (`train_forecast.py`) learns one question: will the river cross its danger level in the next three days? It uses today's flow, how fast the flow is changing, recent rainfall and the season. The danger level is the top 1% of 1990–2013 flows, a stand-in for the official levels of Nepal's Department of Hydrology and Meteorology, which are not available to me. The data is split by time: trained on 1990–2013, warning threshold tuned on 2014–2016, tested on 2017–2026. `add_rivers.py` repeats this for other rivers, first checking that the chosen point lies on the main river.
 
-**Glacial lakes.** We downloaded Sentinel-2 images of Imja Lake for October 2019, 2021, 2023, 2025 and 2026 from the Copernicus Browser: the green band (B03), the near-infrared band (B08) and a true-colour image. Water reflects green light but absorbs near-infrared, so the water index NDWI = (green − NIR) / (green + NIR) outlines the lake (`ndwi_lakes.py`). The code fills holes left by floating ice, flags images where snow touches the shore or the area jumps, and reports a range for how much the area depends on the cut-off. A person then accepts or rejects each year. Once a lake is reviewed, only accepted years count. To rerun it, put the downloaded TIFFs in `data/lakes/imja/`.
+**Glacial lakes.** I downloaded Sentinel-2 images of Imja Lake for October 2019, 2021, 2023, 2025 and 2026 from the Copernicus Browser: the green band (B03), the near-infrared band (B08) and a true-colour image. Water reflects green light but absorbs near-infrared, so the water index NDWI = (green − NIR) / (green + NIR) outlines the lake (`ndwi_lakes.py`). The code fills holes left by floating ice, flags images where snow touches the shore or the area jumps, and reports a range for how much the area depends on the cut-off. A person then accepts or rejects each year. Once a lake is reviewed, only accepted years count. To rerun it, put the downloaded TIFFs in `data/lakes/imja/`.
 
 **Flood arrival times.** `surge_eta.py` replays the observed times of the 26 August flood (border 08:40, Syaphrubesi 08:50, Betrawati 09:20, Devghat 15:20). Times between those towns are estimated from river distance and marked as estimates.
 
@@ -103,9 +116,9 @@ The app has two views. **Officials** see the data and make the decisions. **Resi
 - **Trishuli at Betrawati, tested on 2017–2026 (years never seen in training):** warned before 25 of 30 danger-level crossings, a median of 2 days ahead. A simple "river is already high" rule warned before 26 of 30, so the model's real advantage is about 20% fewer false alarms (11.7 days a year against 14.5).
 - **Bagmati, same method:** warned before 18 of 23.
 - **26 August 2026:** the rain-driven data shows the river falling that morning. This is why the river model alone is not enough.
-- **Imja Lake:** after review (2023 and 2026 accepted; 2019, 2021 and 2025 rejected because snow or ice broke the outline), the area grew from 1.69 to 1.84 km². Published studies report 1.35 km² in 2013 and about 10% growth from 2016 to 2024. Our change is within our measurement uncertainty, so it is consistent with the published growth rather than proof of it.
+- **Imja Lake:** after review (2023 and 2026 accepted; 2019, 2021 and 2025 rejected because snow or ice broke the outline), the area grew from 1.69 to 1.84 km². Published studies report 1.35 km² in 2013 and about 10% growth from 2016 to 2024. The measured change falls within the uncertainty of the lake outlines, so these two images alone cannot establish a trend.
 - **Arrival replay:** Betrawati had 40 minutes after the border, Trishuli Bazar about an hour, Devghat 6 hours 40 minutes.
-- **Cost:** sorting 18 posts with Claude Haiku cost $0.002, and one alert draft with Claude Sonnet cost about $0.008. A hard $1 cap is built in (`claude_client.py`), and our total API spend while building was a few cents.
+- **Cost:** sorting 18 posts with Claude Haiku cost $0.002, and one alert draft with Claude Sonnet cost about $0.008. A hard $1 cap is built in (`claude_client.py`), and my total API spend while building was a few cents.
 
 ## Limitations
 
@@ -150,5 +163,5 @@ claude_client.py   the only path to Claude: model per task, spending cap, cost l
 get_map.py         downloads Nepal's border and rivers for the map
 doctor.py          setup check
 tests/             offline tests: python tests/run_all.py
-JOURNAL.md         build log, including every bug we found
+JOURNAL.md         build log, including every bug I found
 ```
